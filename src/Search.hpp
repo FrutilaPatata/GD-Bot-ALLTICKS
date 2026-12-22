@@ -14,10 +14,9 @@ class Search {
     uint8_t m_choices;
 public:
     Search(size_t ticks, bool twoPlayers)
-      : m_limit(ticks), m_choices(twoPlayers ? 4 : 2) {
-        if (!ticks) throw std::invalid_argument("ticks must be positive");
-    }
-    bool atLimit() const { return m_cursor == m_limit; }
+      : m_limit(ticks), m_choices(twoPlayers ? 4 : 2) {}
+    bool automaticEnd() const { return m_limit == 0; }
+    bool atLimit() const { return !automaticEnd() && m_cursor >= m_limit; }
     size_t tick() const { return m_cursor; }
     auto const& path() const { return m_path; }
     uint8_t next() {

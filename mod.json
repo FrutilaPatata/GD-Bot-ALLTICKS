@@ -3,7 +3,7 @@
     "gd": { "win": "2.2091" },
     "id": "fp.gd-bot",
     "name": "GD-Bot",
-    "version": "v0.1.4",
+    "version": "v0.1.5",
     "developer": "Leon",
     "description": "Silicate companion: explores 0% to 100% sequences and exports every solution as SLC v3.",
     "dependencies": {
@@ -22,8 +22,8 @@
         },
         "max-ticks": {
             "type": "int", "name": "Maximum ticks per attempt",
-            "description": "Search horizon at 240 TPS. Increase it to cover the entire level.",
-            "default": 2400, "min": 1, "max": 240000
+            "description": "0 = detect the finish automatically, without a tick limit. Positive values limit each attempt at 240 TPS.",
+            "default": 0, "min": 0, "max": 240000
         },
         "max-attempts": {
             "type": "int", "name": "Maximum attempts",

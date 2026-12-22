@@ -1,3 +1,10 @@
+# v0.1.5
+
+- Maximum ticks per attempt now defaults to 0: automatic finish detection with no tick limit.
+- Positive tick values still impose an optional per-attempt limit.
+- Updated completion messages and English documentation for automatic mode.
+- Added automatic-mode enumeration and exhaustion tests.
+
 # v0.1.4
 
 - Capture finish-line and End-trigger signals before the game's completion animation.

@@ -186,9 +186,12 @@ class $modify(BotPlayLayer, PlayLayer) {
             bool more = session.completed ? session.search->advance(session.verification.solution().size()) : session.search->advance();
             if (!more) {
                 stop("GD-Bot: Done!");
+                auto scope = session.search->automaticEnd()
+                    ? "All reachable input branches have been checked. "
+                    : "All input sequences within the configured tick limit have been checked. ";
                 auto message = fmt::format(
-                    "All input sequences within the configured tick limit have been checked. "
-                    "{} unique replay(s) exported. {} duplicate(s) skipped.", session.exported, session.duplicatesSkipped);
+                    "{}"
+                    "{} unique replay(s) exported. {} duplicate(s) skipped.", scope, session.exported, session.duplicatesSkipped);
                 if (session.exported != 0)
                     message += " Input differences are in GD-Bot's save folder (reports).";
                 if (session.silicateExport)
@@ -433,6 +436,8 @@ class $modify(BotPauseLayer, PauseLayer) {
         // the first search started from the pause menu.
         onResume(nullptr);
         restartAttempt();
-        Notification::create("GD-Bot: searching...", NotificationIcon::Info)->show();
+        Notification::create(session.search->automaticEnd()
+            ? "GD-Bot: searching until the finish is detected..."
+            : "GD-Bot: searching...", NotificationIcon::Info)->show();
     }
 };

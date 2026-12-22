@@ -7,8 +7,8 @@ as an SLC v3 replay. Includes optional file-based integration with
 ## How to use
 
 1. Open GD-Bot's settings in Geode.
-2. Set **Maximum ticks per attempt** long enough to cover the level.
-   At 240 TPS, the default 2400 ticks covers 10 seconds.
+2. Leave **Maximum ticks per attempt** at **0** to detect the finish automatically
+   on any level, without setting its length. Positive values add an optional tick limit.
 3. Set **Maximum attempts** to `0` for unlimited search attempts.
 4. Leave **Export to Silicate** enabled to use Silicate's replay library.
    Enable **Independent player 2 inputs** for classic two-player levels.
@@ -26,8 +26,10 @@ as an SLC v3 replay. Includes optional file-based integration with
 
 ## Results
 
-**GD-Bot: Done!** means all input sequences within the configured tick limit
-were checked. Reaching the attempt limit means the search is incomplete.
+**GD-Bot: Done!** means the search tree was exhausted. With **Maximum ticks per
+attempt = 0**, attempts end at death or the detected start of the finish animation.
+With a positive value, the search also has that tick limit.
+Reaching the attempt limit means the search is incomplete.
 The completion popup shows the number of exported replays.
 
 Exports are named `Level Name #1.slc`, `Level Name #2.slc`, and so on,
@@ -49,6 +51,8 @@ mod directory API; it does not control Silicate's UI or change its settings.
 Exhaustive searches can take extremely long. Stopping preserves exports but
 does not save the search position. Platformer, practice mode and Start Pos
 are unsupported. In-game behavior still needs validation.
+An automatic attempt that never dies or reaches the finish can keep running;
+use Stop or a positive tick limit in that case.
 
 10× speed applies only while searching and verifying. Actual speed depends on
 hardware performance. **Speedhack audio** also accelerates music and sounds,

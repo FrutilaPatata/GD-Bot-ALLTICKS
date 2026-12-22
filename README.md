@@ -32,15 +32,17 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 | --- | --- |
 | **Speedhack audio** | Speeds up music and sounds with the 10× search. Enabled by default. Pitch changes too; the previous audio rate is restored when paused or stopped. |
 | **Export to Silicate** | Saves directly to Silicate's replay folder when it is loaded. Enabled by default; otherwise uses GD-Bot's own folder. |
-| **Maximum ticks per attempt** | Limits the length of each sequence. The default is **2400 ticks = 10 seconds** at 240 TPS. Increase it to cover the whole level; for example, 60 seconds requires at least 14400 ticks. |
+| **Maximum ticks per attempt** | **0 = automatic finish detection, with no tick limit** (the default). An attempt runs until death or the start of the finish animation. Positive values impose a limit at 240 TPS; for example, 14400 ticks covers 60 seconds. |
 | **Maximum attempts** | Limits search attempts. **0 means unlimited** and is the default. Verification runs do not count as new search attempts. |
 | **Independent player 2 inputs** | Explores both players' jump inputs independently. Enable it for classic two-player levels. |
 
 ### Knowing when it is finished
 
-**GD-Bot: Done!** appears only when every input sequence within the configured
-tick limit has been checked. The popup shows how many replays were exported,
-including zero if no solution was found within that limit.
+**GD-Bot: Done!** appears only when the search tree has been exhausted. With a
+positive tick limit, this covers sequences within that limit. With **0**, branches
+end at death or automatic finish detection instead of a configured tick count.
+The popup shows how many replays were exported, including zero if no solution
+was found.
 
 **Attempt limit reached; search incomplete** means the bot stopped before
 checking all combinations. It does not mean the level is impossible or that
@@ -117,6 +119,15 @@ There are **2^N** possible sequences of N ticks, or **4^N** with independent
 inputs for two players. Exhaustive searches can take extremely long and produce
 many files. There is no checkpoint-based search.
 
+Leave **Maximum ticks per attempt** at **0** to use automatic finish detection
+across different levels without adjusting their length. The bot intercepts the
+start of the finish animation and verifies that candidate from the beginning.
+Death ends a failed attempt and advances to the next branch as usual. Positive
+values remain available as an optional time limit.
+
+With no tick limit, an attempt that stays alive forever without reaching the
+finish can keep running. Use **Stop GD-Bot** or a positive tick limit for such levels.
+
 ### 10× search speed
 
 During an active search and its verification runs, GD-Bot advances ten ordinary
@@ -181,6 +192,8 @@ Input comparison tests cover idle and held tails, changed ticks and players,
 missing releases, simultaneous events, nonconsecutive duplicates and difference reports.
 Verification tests cover repeated finish signals before reset, a finish on the
 last input tick, mismatched and premature finishes, and duplicate completion signals.
+Automatic-end tests cover zero-limit searches for both players, exhaustion of
+finite terminal trees, and continued execution beyond the previous default limit.
 
 The Windows build and core tests passed in
 [GitHub Actions](https://github.com/FrutilaPatata/GD-Bot-ALLTICKS/actions/runs/51096821808).

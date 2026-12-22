@@ -133,11 +133,11 @@ void checkUniqueInputs() {
 
 // A small deterministic game with deaths, early completions and horizon exits.
 // Compare every collected solution with an independent full-tree traversal.
-void checkAllSolutions(bool twoPlayers) {
+void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
     auto outcome = [](std::vector<uint8_t> const& path) {
         if (path.size() == 2 && path[0] == 0 && path[1] == 0) return -1;
         if (path.size() == 2 && path[0] == 1 && path[1] == 0) return 1;
-        if (path.size() == 4 && ((path[2] ^ path[3]) & 1)) return 1;
+        if (path.size() == 4) return ((path[2] ^ path[3]) & 1) ? 1 : -1;
         return 0;
     };
     std::set<std::vector<uint8_t>> expected;
@@ -153,7 +153,7 @@ void checkAllSolutions(bool twoPlayers) {
     };
     visit({});
 
-    gdbot::Search search(4, twoPlayers);
+    gdbot::Search search(automaticEnd ? 0 : 4, twoPlayers);
     std::set<std::vector<uint8_t>> exported;
     bool more = true;
     size_t attempts = 0;
@@ -186,6 +186,12 @@ int main() {
     checkUniqueInputs();
     checkAllSolutions(false);
     checkAllSolutions(true);
+    checkAllSolutions(false, true);
+    checkAllSolutions(true, true);
+    gdbot::Search automatic(0, false);
+    check(automatic.automaticEnd() && !automatic.atLimit(), "zero ticks did not enable automatic end mode");
+    for (size_t i = 0; i < 3000; ++i) automatic.next();
+    check(automatic.tick() == 3000 && !automatic.atLimit(), "automatic mode stopped at an old/default tick limit");
     for (bool twoPlayers : {false, true}) {
         gdbot::Search search(4, twoPlayers);
         std::set<std::vector<uint8_t>> paths;
