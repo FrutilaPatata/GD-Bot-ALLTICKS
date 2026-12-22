@@ -7,6 +7,9 @@ as an SLC v3 replay. Includes optional file-based integration with
 ## How to use
 
 1. Open GD-Bot's settings in Geode.
+   Set **Search speed** to `100` for a 100× target, any other multiplier
+   (including fractions), or **`0` for maximum PC speed**. The default is `10`.
+   Enable **Hide level during search** to show only search status.
 2. Leave **Maximum ticks per attempt** at **0** to detect the finish automatically
    on any level, without setting its length. Positive values add an optional tick limit.
 3. Set **Maximum attempts** to `0` for unlimited search attempts.
@@ -17,11 +20,7 @@ as an SLC v3 replay. Includes optional file-based integration with
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
    and press **Start GD-Bot**.
-7. Set **Search speed** to `100` for a 100× target, any other multiplier
-   (including fractions), or **`0` for maximum PC speed**. The default is `10`.
-   Enable **Hide level during search** to show only search status.
-   Inputs and exported replays
-   remain at **240 TPS**. At the finish, the bot blocks the end animation,
+7. Inputs and exported replays remain at **240 TPS**. At the finish, the bot blocks the end animation,
    restarts from zero and replays the inputs. It exports only after reaching
    the finish again with matching inputs, then keeps searching.
    Press **Esc** to pause and **Resume** to continue the same search.
@@ -34,7 +33,10 @@ as an SLC v3 replay. Includes optional file-based integration with
 **GD-Bot: Done!** means the selected strategy ran out of candidates. Death
 backtracking tries a click one tick before death, moves it earlier on failure,
 and preserves earlier clicks that survive farther. If no next click works, it
-backtracks the previous click. This heuristic does not guarantee all solutions;
+backtracks the previous click. After a completion, the pattern increments
+as a binary number (base 4 with independent P2 inputs). A successor that dies
+returns to death backtracking while retaining its earlier inputs.
+This heuristic does not guarantee all solutions;
 disable **Death backtracking** to enumerate every combination.
 
 With **Maximum ticks per attempt = 0**, attempts end at death or the detected

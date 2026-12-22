@@ -1,5 +1,9 @@
 # v0.1.7
 
+- After completion, increment the full winning pattern as binary (base 4 for independent P2 inputs).
+- Return to Death backtracking after a successor dies, retaining its earlier inputs.
+- Keep numeric starting points moving forward when rescues revisit an older completion.
+
 - Added configurable Search speed: fractional multipliers, 100×, or 0 for maximum PC speed.
 - Added Hide level during search with a status screen and normal pause access.
 - Pause now suspends search and verification; Resume keeps the same attempt and inputs.

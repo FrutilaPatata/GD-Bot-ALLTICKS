@@ -35,7 +35,7 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 | --- | --- |
 | **Search speed** | Any non-negative multiplier, including fractions such as `0.5`. Default `10`; use `100` for a 100× target, or **`0` for maximum speed your PC can achieve**. |
 | **Hide level during search** | Show only search status instead of rendering the level. Independent of speed; disabled by default. Esc opens the normal pause menu. |
-| **Death backtracking** | Enabled by default. Try a click one tick before death, move it backwards on failure, and keep prefixes that survive farther. Disable it to use exhaustive enumeration. |
+| **Death backtracking** | Enabled by default. Try a click one tick before death, move it backwards on failure, and keep prefixes that survive farther. After completion, increment the winning pattern; deaths return to backtracking. Disable it to use exhaustive enumeration. |
 | **Speedhack audio** | Speeds up music and sounds with a fixed search multiplier. Maximum-speed mode leaves audio at its previous rate. Enabled by default. Pitch changes too; the previous audio rate is restored when paused or stopped. |
 | **Export to Silicate** | Saves directly to Silicate's replay folder when it is loaded. Enabled by default; otherwise uses GD-Bot's own folder. |
 | **Maximum ticks per attempt** | **0 = automatic finish detection, with no tick limit** (the default). An attempt runs until death or the start of the finish animation. Positive values impose a limit at 240 TPS; for example, 14400 ticks covers 60 seconds. |
@@ -129,6 +129,29 @@ For example, showing the ticks before the fatal tick:
 00010000001
 00010000010
 ```
+
+After a verified completion, the full input pattern advances as a binary
+number, with the last tick as the least significant digit. For example:
+
+```text
+001001000100000001010101010  (completed)
+001001000100000001010101011
+001001000100000001010101100
+001001000100000001010101101
+001001000100000001010101110
+001001000100000001010101111
+...
+111111111111111111111111111
+```
+
+Each new completion is verified before export. If a successor dies, death
+backtracking resumes from that candidate, retaining its earlier inputs and
+trying a click before death, then moving it earlier as needed. A later death
+can add another rescue click. If backtracking revisits an older winning
+pattern, the next numeric starting point still moves forward to avoid cycles;
+duplicate exports remain skipped. With independent P2 inputs, each tick is a
+base-4 digit: released, P1, P2, both. Carrying beyond an all-maximum pattern,
+or exhausting the death-backtracking alternatives, finishes this strategy.
 
 Here `0` means released and `1` means held for that tick. Adjacent `1` states
 hold the button continuously. This strategy prioritizes progress through a
@@ -247,7 +270,9 @@ Automatic-end tests cover zero-limit searches for both players, exhaustion of
 finite terminal trees, and continued execution beyond the previous default limit.
 Death-backtracking tests reproduce the example sequence, preserve successful
 prefixes, backtrack exhausted child clicks, cycle P2 masks and solve a two-hazard
-toy level without changing the exhaustive-mode tests.
+toy level without changing the exhaustive-mode tests. Completion tests cover
+the requested binary successors, all base-2/base-4 patterns of three ticks,
+carry exhaustion, preserved prefixes after successor deaths, and revisited completions.
 Pacing tests cover fractional, 10×, 100× and unlimited rates, invalid values,
 and pause/resume without accumulated catch-up work or lost verification inputs.
 

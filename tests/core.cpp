@@ -84,7 +84,8 @@ void checkDeathBacktracking() {
     check(run(guided, 12) == "00010000010", "wrong second-rescue backtrack");
     guided.replay(); // Verification rewinds the cursor before exporting.
     check(guided.advance(12), "completion could not advance after verification");
-    check(run(guided, 12) == "00010000100", "completion backtracking lost the prefix");
+    check(run(guided, 12) == "00010000010" && guided.path().back() == 1,
+        "completion did not increment the full winning pattern");
 
     gdbot::Search parents(0, false, true);
     run(parents, 4); check(parents.advance(), "missing first parent rescue");
@@ -134,6 +135,52 @@ void checkDeathBacktracking() {
         if (won) break;
     } while (level.advance());
     check(won && attempts == 6, "guided search did not keep the two successful clicks");
+}
+
+void checkCompletionSuccessors() {
+    std::string initial = "001001000100000001010101010";
+    std::vector<uint8_t> pattern;
+    for (char c : initial) pattern.push_back(uint8_t(c - '0'));
+    for (auto expected : {"001001000100000001010101011", "001001000100000001010101100",
+                          "001001000100000001010101101", "001001000100000001010101110",
+                          "001001000100000001010101111"}) {
+        check(gdbot::incrementPattern(pattern, 2), "binary successor unexpectedly exhausted");
+        std::string actual;
+        for (auto mask : pattern) actual += char('0' + mask);
+        check(actual == expected, "completion successor differs from requested sequence");
+    }
+    auto run = [](gdbot::Search& search, size_t ticks) {
+        std::vector<uint8_t> inputs;
+        while (inputs.size() < ticks) inputs.push_back(search.next());
+        return inputs;
+    };
+    for (bool dual : {false, true}) {
+        gdbot::Search search(3, dual, true);
+        unsigned choices = dual ? 4 : 2;
+        for (unsigned value = 0; value < choices * choices * choices; ++value) {
+            auto actual = run(search, 3);
+            check(actual == std::vector<uint8_t>({uint8_t(value / (choices * choices)),
+                uint8_t(value / choices % choices), uint8_t(value % choices)}),
+                "consecutive completions skipped a numeric pattern");
+            search.replay();
+            check(search.advance(3) == (value + 1 < choices * choices * choices),
+                "all-max pattern did not exhaust, or stopped too soon");
+        }
+    }
+    gdbot::Search hybrid(0, false, true);
+    run(hybrid, 4); check(hybrid.advance(), "missing initial rescue");
+    check(run(hybrid, 4) == std::vector<uint8_t>({0, 0, 1, 0}), "wrong rescued completion");
+    hybrid.replay();
+    check(hybrid.advance(4), "completion did not produce successor");
+    check(run(hybrid, 4) == std::vector<uint8_t>({0, 0, 1, 1}), "wrong successor after rescue");
+    check(hybrid.advance(), "successor death did not restart backtracking");
+    check(run(hybrid, 6) == std::vector<uint8_t>({0, 0, 1, 0, 0, 0}), "rescue lost the successor's earlier inputs");
+    check(hybrid.advance(), "later death did not add another rescue");
+    check(run(hybrid, 6) == std::vector<uint8_t>({0, 0, 1, 0, 1, 0}), "later rescue replaced preserved prefix");
+    hybrid.replay();
+    check(hybrid.advance(6), "rescued completion did not continue incrementing");
+    check(run(hybrid, 6) == std::vector<uint8_t>({0, 0, 1, 1, 0, 1}),
+        "revisited earlier completion regressed the numeric starting point");
 }
 
 void checkVerificationFinish() {
@@ -306,6 +353,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
 int main() {
     checkSearchPacing();
     checkDeathBacktracking();
+    checkCompletionSuccessors();
     checkVerificationFinish();
     checkAudioSpeed();
     checkUniqueInputs();

@@ -1,10 +1,20 @@
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
 
 namespace gdbot {
+// Fixed-width, most-significant-tick-first increment. Two-player masks use base 4.
+inline bool incrementPattern(std::vector<uint8_t>& pattern, uint8_t choices) {
+    for (size_t i = pattern.size(); i != 0; --i) {
+        if (++pattern[i - 1] < choices) return true;
+        pattern[i - 1] = 0;
+    }
+    return false;
+}
+
 // Exhaustive traversal or a death-guided click-backtracking heuristic.
 // Both assume deterministic simulation, starting from the same state.
 class Search {
@@ -19,9 +29,13 @@ class Search {
         uint8_t mask;
     };
     std::vector<Rescue> m_rescues;
+    // The numeric successor of the latest completion. Death rescues retain
+    // its earlier input states, replacing only the suffix being explored.
+    std::vector<uint8_t> m_guidedBase;
 
     void rebuildGuidedPath() {
-        m_path.clear();
+        m_path = m_guidedBase;
+        if (!m_rescues.empty()) m_path.resize(m_rescues.front().clickTick + 1, 0);
         for (auto const& rescue : m_rescues) {
             m_path.resize(rescue.clickTick + 1, 0);
             m_path[rescue.clickTick] = rescue.mask;
@@ -88,7 +102,22 @@ public:
         // Verification replays rewind the cursor, so their original terminal
         // prefix length can be supplied explicitly when continuing the search.
         if (terminalTicks > m_path.size()) throw std::out_of_range("terminal prefix");
-        if (m_deathBacktracking) return moveClickEarlier();
+        if (m_deathBacktracking) {
+            m_path.resize(terminalTicks);
+            auto width = std::max(m_path.size(), m_guidedBase.size());
+            m_path.resize(width, 0);
+            m_guidedBase.resize(width, 0);
+            // A rescue can revisit an earlier winning pattern. Advance at
+            // least past the current numeric starting point, so that such a
+            // completion cannot send us around the same cycle forever.
+            if (std::lexicographical_compare(m_path.begin(), m_path.end(),
+                    m_guidedBase.begin(), m_guidedBase.end())) m_path = m_guidedBase;
+            m_rescues.clear();
+            m_cursor = 0;
+            if (!incrementPattern(m_path, m_choices)) return false;
+            m_guidedBase = m_path;
+            return true;
+        }
         m_path.resize(terminalTicks);
         m_cursor = 0;
         while (!m_path.empty()) {
