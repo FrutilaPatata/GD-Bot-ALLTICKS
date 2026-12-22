@@ -38,7 +38,8 @@ intervals (`000000001`, `000000011`, `000000111`). Robot and other modes
 keep one-tick click trials. If shifting the input moves death earlier, the
 hold may extend beyond the old fatal tick. Once it reaches a later death,
 try releasing before that new death while preserving the held prefix;
-later released-state deaths try pressing again. Earlier-start exhaustion can
+later released-state deaths try pressing again. The state before the fatal
+tick determines the direction: 0 tries ones, 1 tries zeros; both grow earlier. Earlier-start exhaustion can
 also try an opposite-state interval to form zigzags. Gamemode transitions
 bound trial starts; independent P2 modes are detected separately.
 After a completion, the pattern increments

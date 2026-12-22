@@ -3,6 +3,7 @@
 - Detect Wave and Ship per player on every input tick, including gamemode transitions.
 - Grow held intervals in those modes; Robot and other modes keep one-tick click trials.
 - Adapt to earlier collisions and allow holds past obsolete death ticks, matching the slope example.
+- Toggle the state before the fatal tick: grow ones from 0 or grow zeros from 1.
 - After progressing farther while held, try releasing before the new fatal tick.
 - Try opposite-state intervals when earlier starts run out, allowing press/release zigzags.
 - Preserve earlier rescue prefixes, completion pattern increments and unique SLC exports.

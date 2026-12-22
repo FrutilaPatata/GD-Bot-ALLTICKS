@@ -160,6 +160,11 @@ earlier and allows that hold to continue past the obsolete fatal tick:
 000111111000000000
 ```
 
+The trial switches the state immediately before the fatal tick: a preceding
+`0` tries a growing run of `1`s; a preceding `1` tries a growing run of `0`s.
+Release retries therefore move earlier too, for example `...1110`, `...1100`,
+`...1000`. The input on the fatal tick does not determine this direction.
+
 Attempt lengths reflect the actual collision tick. Once a held attempt reaches
 a later death, the next trial releases before that new death, retaining the
 successful held prefix. Later deaths while released try pressing again. If

@@ -108,6 +108,10 @@ class Search {
         return false;
     }
     bool advanceGuided(size_t deathTick) {
+        // Change the state immediately BEFORE the collision, rather than the
+        // input on the fatal tick (which may already be a cleanup release).
+        uint8_t stateBeforeDeath = deathTick != 0 && deathTick - 1 < m_path.size()
+            ? m_path[deathTick - 1] : m_previousInput;
         size_t currentModeStart = 0;
         for (unsigned p = 0; p < 2; ++p)
             if (m_holdPlayers & (1u << p)) currentModeStart = std::max(currentModeStart, m_holdStarts[p]);
@@ -121,7 +125,7 @@ class Search {
                 if (deathTick < previous.deathTick) previous.sustained = true;
                 if (deathTick > previous.clickTick + 1 && deathTick - 1 >= currentModeStart)
                     previous.opposite = OppositeTrial{deathTick, currentModeStart, m_holdPlayers,
-                        uint8_t(m_previousInput & m_holdPlayers)};
+                        uint8_t(stateBeforeDeath & m_holdPlayers)};
             }
         }
         if (m_rescues.empty() || deathTick > m_rescues.back().deathTick) {
@@ -136,7 +140,7 @@ class Search {
                 // Never try a rescue on the fatal tick itself. Keep earlier
                 // successful clicks and start one tick before the new death.
                 m_rescues.push_back({deathTick, deathTick - 1, 1, m_holdPlayers, firstHoldTick,
-                    uint8_t(m_previousInput & m_holdPlayers), splitParent});
+                    uint8_t(stateBeforeDeath & m_holdPlayers), splitParent});
                 rebuildGuidedPath();
                 return true;
             }

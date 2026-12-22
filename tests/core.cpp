@@ -198,6 +198,28 @@ void checkWaveBacktracking() {
     check(slope.advance() && run(slope, 11) == "0001111111", "slope hold stopped at an obsolete death tick");
     check(slope.advance() && run(slope, 19) == "000111111000000000", "slope release did not use the new death tick");
 
+    // Retrying a release grows zeros just like retrying a press grows ones.
+    gdbot::Search release(0, false, true);
+    run(release, 9); release.advance(); run(release, 9);
+    release.advance(); run(release, 8); release.advance(); run(release, 7);
+    release.advance(); run(release, 6); release.advance(); run(release, 11);
+    check(release.advance() && run(release, 11) == "0001111110", "first zero interval missing");
+    check(release.advance() && run(release, 11) == "0001111100", "zero interval did not grow earlier");
+    check(release.advance() && run(release, 11) == "0001111000", "zero interval did not keep growing");
+
+    for (unsigned previousPattern : {1u, 3u}) {
+        gdbot::Search beforeFatal(0, false, true);
+        for (unsigned value = 0; value < previousPattern; ++value) {
+            run(beforeFatal, 3);
+            check(beforeFatal.advance(3), "could not prepare prior-state candidate");
+        }
+        run(beforeFatal, 3); // 001 or 011, then die on tick 2.
+        check(beforeFatal.advance(), "prior-state retry could not advance");
+        run(beforeFatal, 3);
+        check(beforeFatal.path()[1] == (previousPattern == 1 ? 1 : 0),
+            "retry toggled the fatal input instead of the preceding state");
+    }
+
     gdbot::Search challenge(0, false, true);
     bool solved = false;
     size_t attempts = 0;
