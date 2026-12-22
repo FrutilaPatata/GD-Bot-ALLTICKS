@@ -1,11 +1,12 @@
 # v0.1.8
 
-- Automatically detect each player's wave mode during Death backtracking.
-- Grow a held interval earlier on repeated failure instead of moving an isolated click.
-- Preserve successful wave intervals when a later death starts another rescue.
-- Keep holds within the observed wave section and after earlier rescue intervals.
-- Handle mixed P1/P2 wave and non-wave inputs without changing exhaustive enumeration.
-- Added wave sequence, mode transition, two-player and tick-limit regression tests.
+- Detect Wave and Ship per player on every input tick, including gamemode transitions.
+- Grow held intervals in those modes; Robot and other modes keep one-tick click trials.
+- Adapt to earlier collisions and allow holds past obsolete death ticks, matching the slope example.
+- After progressing farther while held, try releasing before the new fatal tick.
+- Try opposite-state intervals when earlier starts run out, allowing press/release zigzags.
+- Preserve earlier rescue prefixes, completion pattern increments and unique SLC exports.
+- Added regression tests for both example sequences, mixed player modes, transitions and a zigzag challenge.
 
 # v0.1.7
 

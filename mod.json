@@ -22,7 +22,7 @@
         },
         "death-backtracking": {
             "type": "bool", "name": "Death backtracking",
-            "description": "Try before death and move earlier on failure. Wave mode grows held intervals automatically. Keep prefixes that survive farther. Completions increment the pattern; deaths resume backtracking. Disable for exhaustive enumeration.",
+            "description": "Try before death and move earlier on failure. Wave and Ship grow held intervals automatically, adapting to earlier deaths. Keep prefixes that survive farther. Completions increment the pattern; deaths resume backtracking. Disable for exhaustive enumeration.",
             "default": true
         },
         "speedhack-audio": {

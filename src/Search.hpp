@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <optional>
 #include <vector>
 
 namespace gdbot {
@@ -24,16 +25,30 @@ class Search {
     size_t m_limit;
     uint8_t m_choices;
     bool m_deathBacktracking;
+    struct OppositeTrial {
+        size_t deathTick;
+        size_t firstTick;
+        uint8_t holdMask;
+        uint8_t held;
+    };
     struct Rescue {
         size_t deathTick;
         size_t clickTick;
         uint8_t mask;
-        uint8_t waveMask;
+        uint8_t holdMask;
         size_t firstTick;
-        size_t endTick() const { return (mask & waveMask) ? deathTick : clickTick + 1; }
+        uint8_t heldAtDeath;
+        bool splitParent;
+        bool sustained = false;
+        std::optional<OppositeTrial> opposite;
+        bool oppositeTried = false;
+        uint8_t heldState() const { return (mask & holdMask) ^ heldAtDeath; }
+        size_t endTick() const { return (mask & holdMask) ? deathTick : clickTick + 1; }
     };
-    uint8_t m_wavePlayers = 0;
-    std::array<size_t, 2> m_waveStarts{};
+    uint8_t m_holdPlayers = 0;
+    uint8_t m_previousInput = 0;
+    uint8_t m_tailHold = 0;
+    std::array<size_t, 2> m_holdStarts{};
     std::vector<Rescue> m_rescues;
     // The numeric successor of the latest completion. Death rescues retain
     // its earlier input states, replacing only the suffix being explored.
@@ -41,27 +56,49 @@ class Search {
 
     void rebuildGuidedPath() {
         m_path = m_guidedBase;
+        m_tailHold = 0;
         if (!m_rescues.empty()) m_path.resize(m_rescues.front().clickTick + 1, 0);
         for (auto const& rescue : m_rescues) {
-            m_path.resize(rescue.endTick(), 0);
+            m_path.resize(rescue.endTick(), m_tailHold);
             for (size_t tick = rescue.clickTick; tick < rescue.endTick(); ++tick)
-                m_path[tick] = tick == rescue.clickTick ? rescue.mask : rescue.mask & rescue.waveMask;
+                m_path[tick] = rescue.heldState() |
+                    (tick == rescue.clickTick ? rescue.mask & ~rescue.holdMask : 0);
+            m_tailHold = rescue.sustained ? rescue.heldState() : 0;
         }
         m_cursor = 0;
     }
     bool moveClickEarlier() {
         while (!m_rescues.empty()) {
             auto& rescue = m_rescues.back();
-            size_t firstAllowed = m_rescues.size() > 1 ? m_rescues[m_rescues.size() - 2].endTick() : 0;
+            size_t firstAllowed = m_rescues.size() > 1
+                ? (rescue.splitParent ? m_rescues[m_rescues.size() - 2].clickTick + 1
+                                      : m_rescues[m_rescues.size() - 2].endTick()) : 0;
             firstAllowed = std::max(firstAllowed, rescue.firstTick);
             if (rescue.mask + 1 < m_choices) {
                 ++rescue.mask;
+                rescue.opposite.reset();
+                rescue.oppositeTried = false;
                 rebuildGuidedPath();
                 return true;
             }
             if (rescue.clickTick > firstAllowed) {
                 --rescue.clickTick;
                 rescue.mask = 1;
+                rescue.opposite.reset();
+                rescue.oppositeTried = false;
+                rebuildGuidedPath();
+                return true;
+            }
+            if (rescue.opposite && !rescue.oppositeTried) {
+                // Earlier starts failed. Try the opposite continuous state
+                // before this actual death, preserving the preceding interval.
+                auto trial = *rescue.opposite;
+                rescue.oppositeTried = true;
+                uint8_t selected = rescue.mask & rescue.holdMask & trial.holdMask;
+                uint8_t firstChoice = 1;
+                while (!(selected & firstChoice)) firstChoice <<= 1;
+                m_rescues.push_back({trial.deathTick, trial.deathTick - 1, firstChoice,
+                    trial.holdMask, trial.firstTick, trial.held, true});
                 rebuildGuidedPath();
                 return true;
             }
@@ -71,16 +108,35 @@ class Search {
         return false;
     }
     bool advanceGuided(size_t deathTick) {
+        size_t currentModeStart = 0;
+        for (unsigned p = 0; p < 2; ++p)
+            if (m_holdPlayers & (1u << p)) currentModeStart = std::max(currentModeStart, m_holdStarts[p]);
+        if (!m_rescues.empty()) {
+            auto& previous = m_rescues.back();
+            auto continuous = previous.mask & previous.holdMask & m_holdPlayers;
+            if (continuous && ((m_previousInput ^ previous.heldState()) & continuous) == 0) {
+                // Slopes can move the collision earlier as the start shifts.
+                // Keep shifting the start; allow the hold to continue beyond
+                // the original collision rather than forcing the old cutoff.
+                if (deathTick < previous.deathTick) previous.sustained = true;
+                if (deathTick > previous.clickTick + 1 && deathTick - 1 >= currentModeStart)
+                    previous.opposite = OppositeTrial{deathTick, currentModeStart, m_holdPlayers,
+                        uint8_t(m_previousInput & m_holdPlayers)};
+            }
+        }
         if (m_rescues.empty() || deathTick > m_rescues.back().deathTick) {
-            size_t firstAllowed = m_rescues.empty() ? 0 : m_rescues.back().endTick();
-            size_t firstWaveTick = 0;
+            bool splitParent = !m_rescues.empty() && m_rescues.back().sustained;
+            size_t firstAllowed = m_rescues.empty() ? 0 :
+                (splitParent ? m_rescues.back().clickTick + 1 : m_rescues.back().endTick());
+            size_t firstHoldTick = 0;
             for (unsigned p = 0; p < 2; ++p)
-                if (m_wavePlayers & (1u << p)) firstWaveTick = std::max(firstWaveTick, m_waveStarts[p]);
-            firstAllowed = std::max(firstAllowed, firstWaveTick);
+                if (m_holdPlayers & (1u << p)) firstHoldTick = std::max(firstHoldTick, m_holdStarts[p]);
+            firstAllowed = std::max(firstAllowed, firstHoldTick);
             if (deathTick != 0 && deathTick - 1 >= firstAllowed) {
                 // Never try a rescue on the fatal tick itself. Keep earlier
                 // successful clicks and start one tick before the new death.
-                m_rescues.push_back({deathTick, deathTick - 1, 1, m_wavePlayers, firstWaveTick});
+                m_rescues.push_back({deathTick, deathTick - 1, 1, m_holdPlayers, firstHoldTick,
+                    uint8_t(m_previousInput & m_holdPlayers), splitParent});
                 rebuildGuidedPath();
                 return true;
             }
@@ -95,15 +151,19 @@ public:
     bool atLimit() const { return !automaticEnd() && m_cursor >= m_limit; }
     size_t tick() const { return m_cursor; }
     auto const& path() const { return m_path; }
-    uint8_t next(uint8_t wavePlayers = 0) {
+    uint8_t next(uint8_t holdPlayers = 0, uint8_t modeChanges = 0) {
         if (atLimit()) throw std::out_of_range("search horizon");
-        wavePlayers &= m_choices == 4 ? 3 : 1;
-        if (m_cursor == 0) m_wavePlayers = 0;
+        holdPlayers &= m_choices == 4 ? 3 : 1;
+        if (m_cursor == 0) m_holdPlayers = 0;
         for (unsigned p = 0; p < 2; ++p)
-            if ((wavePlayers & (1u << p)) && !(m_wavePlayers & (1u << p))) m_waveStarts[p] = m_cursor;
-        m_wavePlayers = wavePlayers;
-        if (m_cursor == m_path.size()) m_path.push_back(0);
-        return m_path[m_cursor++];
+            if ((holdPlayers & (1u << p)) && (!(m_holdPlayers & (1u << p)) || (modeChanges & (1u << p)))) m_holdStarts[p] = m_cursor;
+        m_holdPlayers = holdPlayers;
+        if (m_cursor == m_path.size()) {
+            m_tailHold &= holdPlayers;
+            m_path.push_back(m_tailHold);
+        }
+        m_previousInput = m_path[m_cursor++];
+        return m_previousInput;
     }
     bool advance() {
         if (m_deathBacktracking)
@@ -130,6 +190,7 @@ public:
             if (std::lexicographical_compare(m_path.begin(), m_path.end(),
                     m_guidedBase.begin(), m_guidedBase.end())) m_path = m_guidedBase;
             m_rescues.clear();
+            m_tailHold = 0;
             m_cursor = 0;
             if (!incrementPattern(m_path, m_choices)) return false;
             m_guidedBase = m_path;

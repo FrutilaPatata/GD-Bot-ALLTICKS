@@ -187,6 +187,50 @@ void checkWaveBacktracking() {
     check(run(switched, 10, 0) == "000110001", "cube rescue did not preserve wave prefix");
     check(switched.advance() && run(switched, 10, 0) == "000110010", "cube rescue grew into a wave hold");
 
+    // Slope example: changing the start also moves the actual fatal tick.
+    // Once the hold gets farther, release before that new death and keep going.
+    gdbot::Search slope(0, false, true);
+    check(run(slope, 9) == "00000000", "slope baseline changed");
+    check(slope.advance() && run(slope, 9) == "00000001", "wrong first slope trial");
+    check(slope.advance() && run(slope, 8) == "0000001", "earlier slope death was not recorded");
+    check(slope.advance() && run(slope, 7) == "000001", "slope trial did not keep shifting earlier");
+    check(slope.advance() && run(slope, 6) == "00001", "shorter slope attempt changed its prefix");
+    check(slope.advance() && run(slope, 11) == "0001111111", "slope hold stopped at an obsolete death tick");
+    check(slope.advance() && run(slope, 19) == "000111111000000000", "slope release did not use the new death tick");
+
+    gdbot::Search challenge(0, false, true);
+    bool solved = false;
+    size_t attempts = 0;
+    do {
+        check(++attempts < 100, "continuous-control challenge stalled");
+        std::vector<uint8_t> inputs;
+        for (size_t tick = 0; tick < 15; ++tick) {
+            inputs.push_back(challenge.next(1));
+            if (tick == 7 && inputs[7] != 0) break; // Upper wall: release.
+            if (tick == 9 && inputs[4] != 1) break; // Lower wall: press earlier.
+            if (tick == 13 && inputs[11] != 1) break; // Next lower wall.
+            if (tick == 14) solved = true;
+        }
+        if (solved) break;
+    } while (challenge.advance());
+    check(solved, "challenge failed to combine held, released and held intervals");
+
+    // Moving between wave and ship keeps continuous control enabled,
+    // but each new mode has its own backtracking boundary.
+    gdbot::Search continuousPortal(0, false, true);
+    auto transitionRun = [&] {
+        std::string safe;
+        for (size_t tick = 0; tick < 6; ++tick) {
+            auto mask = continuousPortal.next(1, tick == 3 ? 1 : 0);
+            if (tick < 5) safe += char('0' + mask);
+        }
+        return safe;
+    };
+    transitionRun();
+    check(continuousPortal.advance() && transitionRun() == "00001", "mode transition lost first hold");
+    check(continuousPortal.advance() && transitionRun() == "00011", "mode transition lost grown hold");
+    check(!continuousPortal.advance(), "continuous hold crossed a gamemode transition");
+
     gdbot::Search limited(5, false, true);
     run(limited, 5);
     check(limited.advanceAtLimit(), "wave tick limit did not advance");

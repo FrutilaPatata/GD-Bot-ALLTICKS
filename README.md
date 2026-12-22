@@ -130,10 +130,12 @@ For example, showing the ticks before the fatal tick:
 00010000010
 ```
 
-When a player is in **wave mode**, Death backtracking automatically grows a
-held interval instead of moving an isolated click. It starts one tick before
-death and moves the start earlier on each failure, keeping the end at the old
-fatal tick (exclusive). For example, omitting the fatal tick:
+In **Wave and Ship** modes, Death backtracking grows a held interval instead
+of moving an isolated click. The mod checks each player's current gamemode at
+every input tick, including transitions between Wave and Ship. **Robot and all
+other modes keep one-tick click trials.** No extra setting is required.
+
+For a fixed fatal tick, retries look like this (the fatal tick is omitted):
 
 ```text
 000000000
@@ -142,15 +144,32 @@ fatal tick (exclusive). For example, omitting the fatal tick:
 000000111
 000001111
 00001111100000000
-00001111100000001
-00001111100000011
 ```
 
-Once the attempt survives farther, the previous held interval stays in the
-prefix and a later death starts another trial. Holds cannot move before the
-observed wave entry or overlap an earlier rescue interval. Detection runs per
-player: in a mixed two-player section, wave inputs extend into holds while the
-other player's inputs remain one-tick clicks. Exhaustive mode is unchanged.
+The initial hold ends at the old fatal tick. If shifting the input causes an
+earlier death, as can happen on a slope, the search keeps moving the start
+earlier and allows that hold to continue past the obsolete fatal tick:
+
+```text
+00000000
+00000001
+0000001
+000001
+00001
+0001111111
+000111111000000000
+```
+
+Attempt lengths reflect the actual collision tick. Once a held attempt reaches
+a later death, the next trial releases before that new death, retaining the
+successful held prefix. Later deaths while released try pressing again. If
+earlier starts run out, the search also tries an opposite-state interval before
+the observed death, allowing press/release zigzags instead of only longer presses.
+Trial starts stay after the observed gamemode entry and retain earlier rescue
+prefixes; a release may shorten an earlier hold. Detection is per player, so
+mixed independent P1/P2 modes use the appropriate input behavior. This is a
+heuristic, not slope geometry detection or a guarantee that GRIEF is solvable.
+Exhaustive enumeration is unchanged.
 
 After a verified completion, the full input pattern advances as a binary
 number, with the last tick as the least significant digit. For example:
@@ -294,8 +313,9 @@ Death-backtracking tests reproduce the example sequence, preserve successful
 prefixes, backtrack exhausted child clicks, cycle P2 masks and solve a two-hazard
 toy level without changing the exhaustive-mode tests. Completion tests cover
 the requested binary successors, all base-2/base-4 patterns of three ticks,
-carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Wave tests reproduce growing held intervals,
-retained prefixes, portal boundaries, mixed P1/P2 modes, mode changes and tick limits.
+carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Continuous-control tests reproduce growing held intervals, the variable-length
+slope example, portal boundaries, mixed P1/P2 modes, and tick limits. A deterministic
+challenge checks that held/released/held intervals can be combined to finish.
 Pacing tests cover fractional, 10×, 100× and unlimited rates, invalid values,
 and pause/resume without accumulated catch-up work or lost verification inputs.
 

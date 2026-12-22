@@ -48,6 +48,7 @@ struct Session {
     bool audioFailed = false;
     bool hideLevel = false;
     bool resyncHeld = false;
+    std::array<uint8_t, 2> controlModes{};
 } session;
 gdbot::AudioSpeed<FMOD::ChannelGroup> searchAudio;
 Ref<CCLayerColor> hiddenScreen;
@@ -227,9 +228,17 @@ class $modify(BotCommands, GJBaseGameLayer) {
                     mask = session.inputs.size() < candidate.size() ? candidate[session.inputs.size()] :
                         (candidate.empty() ? 0 : candidate.back());
                 } else {
-                    uint8_t wavePlayers = (m_player1 && m_player1->m_isDart ? 1 : 0) |
-                        (m_player2 && m_player2->m_isDart ? 2 : 0);
-                    mask = session.search->next(wavePlayers);
+                    uint8_t holdPlayers = 0;
+                    uint8_t modeChanges = 0;
+                    for (unsigned p = 0; p < 2; ++p) {
+                        auto player = p == 0 ? m_player1 : m_player2;
+                        uint8_t mode = !player ? 0 : player->m_isDart ? 1 :
+                            player->m_isShip ? 2 : 0;
+                        if (mode) holdPlayers |= 1u << p;
+                        if (mode != session.controlModes[p]) modeChanges |= 1u << p;
+                        session.controlModes[p] = mode;
+                    }
+                    mask = session.search->next(holdPlayers, modeChanges);
                 }
                 session.inputs.push_back(mask);
                 session.injecting = true;
@@ -313,6 +322,7 @@ class $modify(BotPlayLayer, PlayLayer) {
             session.completed = false;
             session.inputs.clear();
             session.resyncHeld = false;
+            session.controlModes = {};
             if (session.active) {
                 session.search->replay();
                 session.verification.onReset();
