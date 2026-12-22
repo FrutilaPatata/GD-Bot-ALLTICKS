@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <random>
 #include <sstream>
 
 using namespace geode::prelude;
@@ -71,6 +72,18 @@ void clearHiddenView() {
     hiddenScreen = nullptr;
 }
 
+uint64_t randomSearchSeed() {
+    auto seed = uint64_t(std::chrono::high_resolution_clock::now().time_since_epoch().count());
+    try {
+        std::random_device entropy;
+        seed ^= uint64_t(entropy()) << 32;
+        seed ^= uint64_t(entropy());
+    } catch (std::exception const& error) {
+        log::warn("Random input seed uses the clock: {}", error.what());
+    }
+    return seed;
+}
+
 gdbot::InputMode diagnosticMode(PlayerObject* player) {
     if (!player) return gdbot::InputMode::Unknown;
     if (player->m_isDart) return gdbot::InputMode::Wave;
@@ -109,8 +122,8 @@ void drawHiddenStatus() {
     };
     hiddenStatus->setPosition({size.width / 2, size.height - 8.f});
     auto speed = session.pacing.maximum() ? std::string("Maximum") : fmt::format("{}x", session.pacing.speed());
-    auto text = fmt::format("GD-Bot - Hidden search\nSpeed: {} | Attempt: {} | Ticks: {} | Exports: {}\nEsc: pause - Resume continues",
-        speed, session.attempt, session.inputs.size(), session.exported);
+    auto text = fmt::format("GD-Bot - {}\nSpeed: {} | Attempt: {} | Ticks: {} | Exports: {}\nEsc: pause - Resume continues",
+        session.search->randomInputs() ? "Random inputs" : "Hidden search", speed, session.attempt, session.inputs.size(), session.exported);
     hiddenStatus->setString(text.c_str());
     fit(hiddenStatus, 0.3f);
     hiddenHistoryCaption->setPosition({10.f, size.height - 53.f});
@@ -595,11 +608,13 @@ class $modify(BotPauseLayer, PauseLayer) {
         session.savedTestMode = originalTestMode;
         session.speedhackAudio = Mod::get()->getSettingValue<bool>("speedhack-audio");
         session.restoreTestMode = true;
+        bool randomInputs = Mod::get()->getSettingValue<bool>("random-inputs");
+        auto inputSeed = randomInputs ? randomSearchSeed() : uint64_t(0);
         session.search = std::make_unique<gdbot::Search>(
             Mod::get()->getSettingValue<int64_t>("max-ticks"),
             Mod::get()->getSettingValue<bool>("two-players"),
             Mod::get()->getSettingValue<bool>("death-backtracking"),
-            Mod::get()->getSettingValue<bool>("continuous-backtracking"));
+            Mod::get()->getSettingValue<bool>("continuous-backtracking"), randomInputs, inputSeed);
         session.maxAttempts = Mod::get()->getSettingValue<int64_t>("max-attempts");
         auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
@@ -619,7 +634,9 @@ class $modify(BotPauseLayer, PauseLayer) {
         }
         log::info("Replay export directory: {}", session.outputDirectory.string());
         log::info("Input difference report: {}", session.differenceReport.string());
-        log::info("Search strategy: {}", session.search->deathBacktracking() ? "death backtracking" : "exhaustive");
+        log::info("Search strategy: {}", session.search->randomInputs() ? "random inputs" :
+            session.search->deathBacktracking() ? "death backtracking" : "exhaustive");
+        if (randomInputs) log::info("Random input seed: {} (gameplay/replay seed remains 0)", inputSeed);
         log::info("Continuous Wave/Ship backtracking: {}", session.search->continuousBacktracking());
         log::info("Search speed: {} (0 = maximum); hidden: {}", speed, session.hideLevel);
         session.active = true;
@@ -628,7 +645,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         // the first search started from the pause menu.
         onResume(nullptr);
         restartAttempt();
-        Notification::create(session.search->automaticEnd()
+        Notification::create(session.search->randomInputs() ? "GD-Bot: searching with random inputs..." : session.search->automaticEnd()
             ? "GD-Bot: searching until the finish is detected..."
             : "GD-Bot: searching...", NotificationIcon::Info)->show();
     }

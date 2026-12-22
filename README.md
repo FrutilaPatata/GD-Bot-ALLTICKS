@@ -35,7 +35,8 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 | --- | --- |
 | **Search speed** | Any non-negative multiplier, including fractions such as `0.5`. Default `10`; use `100` for a 100× target, or **`0` for maximum speed your PC can achieve**. |
 | **Hide level during search** | Show search status and a scrolling input history instead of the level. Each trial shows its last 30 input ticks; up to 30 trials are retained. Independent of speed; disabled by default. Esc opens pause. |
-| **Death backtracking** | Enabled by default. Try a click one tick before death, move it backwards on failure, and keep prefixes that survive farther. After completion, increment the winning pattern; deaths return to backtracking. Disable it to use exhaustive enumeration. |
+| **Random inputs** | Enabled by default. Sample a random released/held state each tick, restarting with fresh random inputs after death, a tick limit or a verified completion. Verification replays the saved candidate exactly. |
+| **Death backtracking** | Available when Random inputs is off. Try a click one tick before death, move it backwards on failure, and keep prefixes that survive farther. After completion, increment the winning pattern; deaths return to backtracking. Disable it to use exhaustive enumeration. |
 | **Continuous Wave/Ship backtracking** | Off by default: grow Wave/Ship held intervals ending at the old fatal tick, retaining them as the attempt gets farther. Enable for persistent states, opposite-state probes and earlier-start sweeps. Available only with Death backtracking enabled; applies to the next search. |
 | **Speedhack audio** | Speeds up music and sounds with a fixed search multiplier. Maximum-speed mode leaves audio at its previous rate. Enabled by default. Pitch changes too; the previous audio rate is restored when paused or stopped. |
 | **Export to Silicate** | Saves directly to Silicate's replay folder when it is loaded. Enabled by default; otherwise uses GD-Bot's own folder. |
@@ -45,9 +46,10 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 
 ### Enabling continuous Wave/Ship backtracking
 
-Open the pause menu and press **GD-Bot Settings**. Enable **Death backtracking**,
+Open the pause menu and press **GD-Bot Settings**. Turn off **Random inputs**,
+then enable **Death backtracking**,
 then enable **Continuous Wave/Ship backtracking** and save the settings. The
-second toggle is disabled while Death backtracking is off. Leave it off for
+continuous toggle is disabled while Random inputs is on or Death backtracking is off. Leave it off for
 the basic growing-hold behavior in Wave/Ship.
 
 The pause-menu button opens the same Geode settings used by the mod page.
@@ -58,7 +60,12 @@ continues the existing search with its original configuration.
 
 ### Knowing when it is finished
 
-**GD-Bot: Done!** appears when the selected strategy runs out of candidates.
+With **Random inputs** on, sampling continues until you press Stop or reach
+**Maximum attempts**. It cannot establish that all possible solutions have
+been tried and does not report tree exhaustion.
+
+With **Random inputs** off, **GD-Bot: Done!** appears when the selected strategy
+runs out of candidates.
 With **Death backtracking** enabled, it means its earlier-click alternatives
 were exhausted; it does not prove that all solutions were explored.
 With the option disabled, the exhaustive search tree has been exhausted. A
@@ -122,7 +129,33 @@ Silicate's playback, recording and input assists while GD-Bot controls the level
 
 ## Search behavior and limits
 
+### Random inputs (default)
+
+**Random inputs** replaces ordered enumeration with a random button state each
+physics tick. P1 chooses released or held with equal probability; independent
+P2 inputs sample the four P1/P2 states equally. Each new attempt continues the
+random stream instead of adding one to the previous pattern. This includes
+retries after death, the optional tick limit and verified completion.
+
+When a candidate reaches the finish, its exact recorded inputs are replayed
+for verification. That replay does not draw new random values. Verified exports
+still use SLC v3 at 240 TPS with the gameplay seed fixed at 0. The input generator
+has a separate per-search seed, recorded in the Geode log.
+
+Random sampling can repeat candidates and does not guarantee every solution or
+successful completion. Duplicate exports are still skipped. It runs until Stop
+or the configured attempt limit; it cannot prove exhaustion. With no tick limit,
+an attempt that never dies or finishes can keep running.
+
+Turn off **Random inputs** to restore the ordered strategies below. Random mode
+uses random states in every gamemode, rather than Death backtracking's Wave/Ship
+or Robot adjustments. Search settings apply to the next Start; Resume preserves
+the current candidate and configuration. The scrolling black-screen history
+continues to show the issued random inputs and exact verification replay.
+
 ### Death backtracking
+
+Turn off **Random inputs** to enable this strategy.
 
 The default strategy starts with no clicks. After dying at tick D, it tries
 a one-tick jump state at D−1. If that attempt dies without getting past D,
@@ -283,7 +316,7 @@ tick; if no longer trial fits, move the start earlier. Trial starts cannot
 move before the observed Robot mode entry. This remains a heuristic and needs
 in-game validation.
 
-After a verified completion, the full input pattern advances as a binary
+With **Random inputs** off, after a verified completion the full input pattern advances as a binary
 number, with the last tick as the least significant digit. For example:
 
 ```text
@@ -313,6 +346,8 @@ new clicks without first surviving farther can be missed. Turn off
 **Death backtracking** when you need exhaustive enumeration.
 
 ### Exhaustive enumeration
+
+Turn off both **Random inputs** and **Death backtracking** to use this strategy.
 
 Each physics tick can hold or release jump. A change in state produces a press
 or release event; holding a button does not generate repeated clicks. With
@@ -430,7 +465,10 @@ cmake --build build-tests --parallel 2
 ctest --test-dir build-tests --output-on-failure
 ```
 
-Tests cover exhaustive enumeration for small one- and two-player trees,
+Random-input tests cover P1/P2 mask ranges, reproducible controller seeds,
+exact verification without consuming random draws, fresh retries after death,
+completion and tick limits, and continued sampling after all-ones patterns.
+Tests also cover exhaustive enumeration for small one- and two-player trees,
 collection of all winning paths against an independent traversal, early
 completion and verification rewinds, and pruning of dead prefixes. SLC round
 trips cover tick 0, simultaneous P1/P2 inputs and final button releases.

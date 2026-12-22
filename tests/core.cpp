@@ -15,6 +15,63 @@ void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+void checkRandomInputs() {
+    for (bool dual : {false, true}) {
+        gdbot::Search search(128, dual, true, true, true, 1234567);
+        gdbot::Search control(128, dual, true, true, true, 1234567);
+        check(search.randomInputs() && !search.deathBacktracking() && !search.continuousBacktracking(),
+            "random inputs did not override ordered and guided traversal");
+        std::vector<uint8_t> candidate;
+        std::set<uint8_t> choices;
+        while (!search.atLimit()) {
+            // Random mode ignores Wave/Ship/Robot heuristics.
+            auto mask = search.next(3, 3, 3, 3);
+            check(mask < (dual ? 4 : 2), "random input mask exceeds supported players");
+            candidate.push_back(mask);
+            choices.insert(mask);
+            check(mask == control.next(), "fixed controller seed did not reproduce its input stream");
+        }
+        check(choices.size() == (dual ? 4 : 2), "random stream omitted input states");
+        bool blocked = false;
+        try { search.next(); } catch (std::out_of_range const&) { blocked = true; }
+        check(blocked, "random mode bypassed the configured tick limit");
+        gdbot::Verification verification;
+        check(verification.finish(candidate) == gdbot::FinishResult::NeedsReplay, "random completion was not verified");
+        search.replay(); verification.onReset();
+        std::vector<uint8_t> replayed;
+        for (size_t tick = 0; tick < candidate.size(); ++tick) replayed.push_back(search.next());
+        check(replayed == candidate && verification.finish(replayed) == gdbot::FinishResult::Matched,
+            "random verification generated a different sequence");
+        check(search.advance(candidate.size()) && search.tick() == 0 && search.path().empty(),
+            "random completion did not start a fresh candidate");
+        check(control.advanceAtLimit(), "random horizon incorrectly reported exhaustion");
+        std::vector<uint8_t> nextCandidate;
+        while (!search.atLimit()) {
+            auto mask = search.next();
+            check(mask == control.next(), "verification consumed random input draws");
+            nextCandidate.push_back(mask);
+        }
+        check(nextCandidate != candidate, "new random trial reused the entire long candidate");
+        auto incremented = candidate;
+        gdbot::incrementPattern(incremented, dual ? 4 : 2);
+        check(nextCandidate != incremented, "random trial used the numeric successor");
+        check(search.advance() && search.path().empty(), "random death did not discard the failed candidate");
+    }
+    gdbot::Search oneTick(1, false, false, false, true, 91);
+    std::set<uint8_t> sampled;
+    for (unsigned attempt = 0; attempt < 64; ++attempt) {
+        sampled.insert(oneTick.next());
+        check(oneTick.advance(1), "random sampling exhausted a one-bit search or stopped on all-ones");
+    }
+    check(sampled.size() == 2, "single-tick random trials did not sample both states");
+    gdbot::Search automatic(0, false, false, false, true, 73);
+    gdbot::Search otherSeed(0, false, false, false, true, 74);
+    bool differed = false;
+    for (unsigned tick = 0; tick < 4096; ++tick) differed |= automatic.next() != otherSeed.next();
+    check(!automatic.atLimit() && automatic.tick() == 4096 && differed,
+        "unlimited random search imposed a horizon or ignored its seed");
+}
+
 void checkInputHistory() {
     using Mode = gdbot::InputMode;
     gdbot::InputHistory history;
@@ -721,6 +778,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
 }
 
 int main() {
+    checkRandomInputs();
     checkInputHistory();
     checkSearchPacing();
     checkDeathBacktracking();

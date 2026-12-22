@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <optional>
+#include <random>
 #include <vector>
 
 namespace gdbot {
@@ -26,6 +27,9 @@ class Search {
     uint8_t m_choices;
     bool m_deathBacktracking;
     bool m_continuousBacktracking;
+    bool m_randomInputs;
+    std::mt19937_64 m_random;
+    std::uniform_int_distribution<unsigned> m_inputChoice;
     struct OppositeTrial {
         size_t deathTick;
         size_t firstTick;
@@ -68,6 +72,17 @@ class Search {
     // The numeric successor of the latest completion. Death rescues retain
     // its earlier input states, replacing only the suffix being explored.
     std::vector<uint8_t> m_guidedBase;
+
+    bool nextRandomAttempt() {
+        m_path.clear();
+        m_cursor = 0;
+        m_previousInput = 0;
+        m_tailHold = 0;
+        m_rescues.clear();
+        m_guidedBase.clear();
+        m_observedHoldModes.clear();
+        return true; // Random sampling cannot establish that the tree is exhausted.
+    }
 
     void rebuildGuidedPath() {
         m_path = m_guidedBase;
@@ -216,9 +231,12 @@ class Search {
         return moveClickEarlier();
     }
 public:
-    Search(size_t ticks, bool twoPlayers, bool deathBacktracking = false, bool continuousBacktracking = false)
-      : m_limit(ticks), m_choices(twoPlayers ? 4 : 2), m_deathBacktracking(deathBacktracking),
-        m_continuousBacktracking(deathBacktracking && continuousBacktracking) {}
+    Search(size_t ticks, bool twoPlayers, bool deathBacktracking = false, bool continuousBacktracking = false,
+           bool randomInputs = false, uint64_t randomSeed = 0)
+      : m_limit(ticks), m_choices(twoPlayers ? 4 : 2), m_deathBacktracking(!randomInputs && deathBacktracking),
+        m_continuousBacktracking(!randomInputs && deathBacktracking && continuousBacktracking),
+        m_randomInputs(randomInputs), m_random(randomSeed), m_inputChoice(0, m_choices - 1) {}
+    bool randomInputs() const { return m_randomInputs; }
     bool deathBacktracking() const { return m_deathBacktracking; }
     bool continuousBacktracking() const { return m_continuousBacktracking; }
     bool automaticEnd() const { return m_limit == 0; }
@@ -261,17 +279,19 @@ public:
         }
         if (m_cursor == m_path.size()) {
             m_tailHold &= holdPlayers;
-            m_path.push_back(m_tailHold);
+            m_path.push_back(m_randomInputs ? uint8_t(m_inputChoice(m_random)) : m_tailHold);
         }
         m_previousInput = m_path[m_cursor++];
         return m_previousInput;
     }
     bool advance() {
+        if (m_randomInputs) return nextRandomAttempt();
         if (m_deathBacktracking)
             return m_cursor == 0 ? moveClickEarlier() : advanceGuided(m_cursor - 1);
         return advance(m_cursor);
     }
     bool advanceAtLimit() {
+        if (m_randomInputs) return nextRandomAttempt();
         // The limit blocks the next tick: the last recorded tick is still a
         // usable rescue position, unlike an actually fatal recorded tick.
         return m_deathBacktracking ? advanceGuided(m_cursor) : advance(m_cursor);
@@ -280,6 +300,7 @@ public:
         // Verification replays rewind the cursor, so their original terminal
         // prefix length can be supplied explicitly when continuing the search.
         if (terminalTicks > m_path.size()) throw std::out_of_range("terminal prefix");
+        if (m_randomInputs) return nextRandomAttempt();
         if (m_deathBacktracking) {
             m_path.resize(terminalTicks);
             auto width = std::max(m_path.size(), m_guidedBase.size());

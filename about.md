@@ -17,15 +17,14 @@ as an SLC v3 replay. Includes optional file-based integration with
 4. Leave **Export to Silicate** enabled to use Silicate's replay library.
    Enable **Independent player 2 inputs** for classic two-player levels.
    Leave **Speedhack audio** enabled to accelerate music and sounds too.
-   **Death backtracking** is the default strategy. Wave/Ship grow held intervals
-   ending at the old fatal tick. Robot automatically finds jump timing and
-   increases held duration until landing; other modes use one-tick click trials.
-   Optionally enable **Continuous Wave/Ship backtracking** for persistent holds,
-   releases and opposite-state probes; it requires Death backtracking and is off
-   by default. Enable Death backtracking first, then the continuous toggle,
-   and save. Settings apply to the next Start; if already searching, Stop then
-   Start to use changed values. Resume keeps the existing configuration. Turn off Death backtracking
-   for exhaustive enumeration.
+   **Random inputs** is on by default: each tick randomly holds or releases
+   jump, and each new attempt samples a fresh sequence. Verification repeats
+   the saved inputs exactly before export.
+   Turn off Random inputs to use **Death backtracking** and its optional
+   **Continuous Wave/Ship backtracking** behavior, or turn off both Random inputs
+   and Death backtracking for exhaustive enumeration.
+   Settings apply to the next Start; if already searching, Stop then Start to
+   use changed values. Resume keeps the current candidate and configuration.
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
    and press **Start GD-Bot**.
@@ -49,7 +48,13 @@ previous rows; starting a new search clears them.
 
 ## Results
 
-**GD-Bot: Done!** means the selected strategy ran out of candidates. Death
+With **Random inputs** on, sampling can repeat candidates and does not prove
+that all solutions have been explored. Use Stop or Maximum attempts to finish
+sampling. P1 states are equally likely; independent P2 states sample all four
+combinations. Verified duplicate exports remain skipped.
+
+The descriptions below apply with **Random inputs** off.
+**GD-Bot: Done!** means the selected ordered strategy ran out of candidates. Death
 backtracking tries a click one tick before death, moves it earlier on failure,
 and preserves earlier clicks that survive farther. If no next click works, it
 backtracks the previous click. Wave and Ship automatically grow held

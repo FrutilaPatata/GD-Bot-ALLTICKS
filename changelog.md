@@ -1,3 +1,13 @@
+# v0.1.14
+
+- Added Random inputs, enabled by default, to sample jump states instead of incrementing patterns.
+- Generate fresh random attempts after death, tick limits and verified completions.
+- Keep the exact recorded candidate during verification without drawing new random values.
+- Disable guided settings while random mode is selected; turning it off restores the previous strategies.
+- Keep random sampling running until Stop or Maximum attempts, without claiming exhaustive completion.
+- Log the independent controller seed and label random mode on the black-screen diagnostics.
+- Added random-state, seed, verification and retry tests; updated English guides.
+
 # v0.1.13
 
 - Added scrolling input diagnostics to the hidden black screen.
