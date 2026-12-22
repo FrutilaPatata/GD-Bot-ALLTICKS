@@ -73,7 +73,7 @@ class Search {
                 m_path[tick] = rescue.heldState() |
                     (tick == rescue.clickTick ? rescue.mask & ~rescue.holdMask : 0);
             }
-            m_tailHold = rescue.heldState();
+            m_tailHold = m_continuousBacktracking ? rescue.heldState() : 0;
         }
         m_cursor = 0;
     }
@@ -144,7 +144,7 @@ class Search {
         size_t currentModeStart = 0;
         for (unsigned p = 0; p < 2; ++p)
             if (m_holdPlayers & (1u << p)) currentModeStart = std::max(currentModeStart, m_holdStarts[p]);
-        if (!m_rescues.empty()) {
+        if (m_continuousBacktracking && !m_rescues.empty()) {
             auto& previous = m_rescues.back();
             auto continuous = previous.mask & previous.holdMask & m_holdPlayers;
             if (continuous && ((m_previousInput ^ previous.heldState()) & continuous) == 0) {
@@ -154,7 +154,7 @@ class Search {
             }
         }
         if (m_rescues.empty() || deathTick > m_rescues.back().deathTick) {
-            bool splitParent = !m_rescues.empty() && m_rescues.back().holdMask != 0;
+            bool splitParent = m_continuousBacktracking && !m_rescues.empty() && m_rescues.back().holdMask != 0;
             size_t firstAllowed = m_rescues.empty() ? 0 :
                 (splitParent ? m_rescues.back().clickTick + 1 : m_rescues.back().endTick());
             size_t firstHoldTick = 0;
@@ -171,7 +171,7 @@ class Search {
                     m_rescues.back().endProbeTried = true;
                 }
                 m_rescues.push_back({deathTick, deathTick - 1, 1, m_holdPlayers, firstHoldTick,
-                    uint8_t(stateBeforeDeath & m_holdPlayers), splitParent});
+                    uint8_t(m_continuousBacktracking ? stateBeforeDeath & m_holdPlayers : 0), splitParent});
                 m_rescues.back().probeOnly = probe;
                 rebuildGuidedPath();
                 return true;
@@ -191,7 +191,7 @@ public:
     auto const& path() const { return m_path; }
     uint8_t next(uint8_t holdPlayers = 0, uint8_t modeChanges = 0) {
         if (atLimit()) throw std::out_of_range("search horizon");
-        holdPlayers &= m_continuousBacktracking ? (m_choices == 4 ? 3 : 1) : 0;
+        holdPlayers &= m_deathBacktracking ? (m_choices == 4 ? 3 : 1) : 0;
         if (m_cursor == 0) {
             m_holdPlayers = 0;
             m_observedHoldModes.clear();

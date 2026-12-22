@@ -3,7 +3,7 @@
     "gd": { "win": "2.2091" },
     "id": "fp.gd-bot",
     "name": "GD-Bot",
-    "version": "v0.1.11",
+    "version": "v0.1.12",
     "developer": "Leon",
     "description": "Silicate companion: searches 0% to 100% input sequences and exports verified unique SLC v3 solutions.",
     "dependencies": {
@@ -27,7 +27,7 @@
         },
         "continuous-backtracking": {
             "type": "bool", "name": "Continuous Wave/Ship backtracking",
-            "description": "Use persistent press/release intervals and opposite-state probes in Wave/Ship. Off keeps short click trials. Applies to the next search.",
+            "description": "On: persistent Wave/Ship states, opposite-state probes and earlier-start sweeps. Off: grow a held interval before death, then release at the old fatal tick. Applies to the next search.",
             "default": false,
             "enable-if": "death-backtracking",
             "enable-if-description": "Enable Death backtracking first."

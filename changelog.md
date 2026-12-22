@@ -1,3 +1,11 @@
+# v0.1.12
+
+- Basic Death backtracking now grows held intervals in Wave/Ship even when Continuous Wave/Ship backtracking is off.
+- End basic holds at the old fatal tick and retain them when a later death starts another trial.
+- Keep the optional advanced behavior: persistent states, opposite-state probes and earlier-start sweeps.
+- Preserve one-tick trials in other gamemodes and exhaustive enumeration.
+- Added exact basic-pattern, retained-prefix and mixed-player regression tests; updated English settings and guides.
+
 # v0.1.11
 
 - Added GD-Bot Settings to the pause menu, opening the mod's native Geode settings.

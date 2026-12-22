@@ -16,7 +16,8 @@ as an SLC v3 replay. Includes optional file-based integration with
 4. Leave **Export to Silicate** enabled to use Silicate's replay library.
    Enable **Independent player 2 inputs** for classic two-player levels.
    Leave **Speedhack audio** enabled to accelerate music and sounds too.
-   **Death backtracking** is the default strategy and uses short click trials.
+   **Death backtracking** is the default strategy. Wave/Ship grow held intervals
+   ending at the old fatal tick; other modes use one-tick click trials.
    Optionally enable **Continuous Wave/Ship backtracking** for persistent holds,
    releases and opposite-state probes; it requires Death backtracking and is off
    by default. Enable Death backtracking first, then the continuous toggle,
@@ -39,10 +40,13 @@ as an SLC v3 replay. Includes optional file-based integration with
 **GD-Bot: Done!** means the selected strategy ran out of candidates. Death
 backtracking tries a click one tick before death, moves it earlier on failure,
 and preserves earlier clicks that survive farther. If no next click works, it
-backtracks the previous click. With **Continuous Wave/Ship backtracking** on,
-Wave and Ship are detected automatically during play: retries grow held
-intervals (`000000001`, `000000011`, `000000111`). Robot and other modes
-keep one-tick click trials. Preserve the full prefix and maintain the new
+backtracks the previous click. Wave and Ship automatically grow held
+intervals even with **Continuous Wave/Ship backtracking** off:
+`00000001`, `00000011`, `00000111`, then a successful prefix such as
+`00011111000000`. Basic holds end at the old fatal tick; later trials retain
+that prefix. Robot and other modes keep one-tick click trials.
+
+With the continuous option on, preserve the full prefix and maintain the new
 state beyond the old fatal tick until death or leaving continuous control.
 For example, `111111` becomes `111110000000...`; a released prefix becomes
 `000000000000111111...`. If shifting the input moves death earlier, keep

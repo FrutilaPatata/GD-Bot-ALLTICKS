@@ -148,14 +148,39 @@ void checkWaveBacktracking() {
     };
     for (bool explicitOff : {false, true}) {
         gdbot::Search clicks = explicitOff ? gdbot::Search(0, false, true, false) : gdbot::Search(0, false, true);
-        check(!clicks.continuousBacktracking(), "short-click mode was not the default");
-        check(run(clicks, 5) == "0000", "short-click baseline changed");
-        for (auto expected : {"0001", "0010", "0100", "1000"}) {
+        check(!clicks.continuousBacktracking(), "advanced continuous mode should be off by default");
+        check(run(clicks, 5) == "0000", "basic hold baseline changed");
+        for (auto expected : {"0001", "0011", "0111", "1111"}) {
             check(clicks.advance() && run(clicks, 5) == expected,
-                "disabled continuous option grew a held interval in wave mode");
+                "basic Wave/Ship mode did not grow the bounded hold");
         }
-        check(!clicks.advance(), "short-click positions failed to exhaust");
+        check(!clicks.advance(), "basic hold positions failed to exhaust");
     }
+    gdbot::Search basic(0, false, true, false);
+    check(run(basic, 9) == "00000000", "basic mode changed the released baseline");
+    for (auto expected : {"00000001", "00000011", "00000111", "00001111"}) {
+        check(basic.advance() && run(basic, 9) == expected, "basic mode differs from the requested growing-ones pattern");
+    }
+    check(basic.advance() && run(basic, 15) == "00011111000000",
+        "basic mode did not release at the old death tick and retain the earlier hold");
+    check(basic.advance() && run(basic, 15) == "00011111000001", "later basic hold lost the successful prefix");
+    check(basic.advance() && run(basic, 15) == "00011111000011", "later basic hold did not grow earlier");
+
+    gdbot::Search basicMixed(0, true, true, false);
+    run(basicMixed, 6, 2);
+    check(basicMixed.advance() && run(basicMixed, 6, 2) == "00001", "basic mixed P1 trial changed");
+    check(basicMixed.advance() && run(basicMixed, 6, 2) == "00002", "basic mixed P2 trial missing");
+    check(basicMixed.advance() && run(basicMixed, 6, 2) == "00003", "basic mixed combined trial missing");
+    check(basicMixed.advance() && run(basicMixed, 6, 2) == "00010", "basic mixed P1 should remain a one-tick click");
+    check(basicMixed.advance() && run(basicMixed, 6, 2) == "00022", "basic mixed P2 should grow a hold");
+    check(basicMixed.advance() && run(basicMixed, 6, 2) == "00032", "basic mixed hold extended the non-wave player");
+
+    gdbot::Search basicOtherMode(0, false, true, false);
+    run(basicOtherMode, 5, 0);
+    for (auto expected : {"0001", "0010", "0100", "1000"})
+        check(basicOtherMode.advance() && run(basicOtherMode, 5, 0) == expected,
+            "basic mode grew a hold outside Wave/Ship");
+
     gdbot::Search inactive(3, false, false, true);
     check(!inactive.continuousBacktracking(), "continuous option worked without death backtracking");
     size_t exhaustivePatterns = 0;
