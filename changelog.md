@@ -1,6 +1,8 @@
 # v0.1.4
 
 - Capture finish-line and End-trigger signals before the game's completion animation.
+- Wait for the finishing physics batch before declaring that replay inputs ran out.
+- Accept unchanged tail ticks in that batch while requiring identical input events.
 - Verify candidates only after resetting and replaying them to the finish again.
 - Ignore delayed level-complete callbacks during search and verification.
 - Restart between complete physics updates instead of inside postUpdate.

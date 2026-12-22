@@ -119,6 +119,15 @@ class $modify(BotCommands, GJBaseGameLayer) {
             // Advance more ordinary frames instead of multiplying dt. The
             // game's physics subdivision and exported 240 TPS stay unchanged.
             GJBaseGameLayer::update(dt);
+            // checkForEnd can run after the final processCommands in a batch.
+            // Give that update a chance to report the finish before timing out.
+            if (session.owner == static_cast<GJBaseGameLayer*>(this) && session.active && !session.resetting &&
+                !session.pendingReset && session.verification.replaying() && !session.inputs.empty() &&
+                session.inputs.size() >= session.verification.solution().size()) {
+                log::warn("Verification update ended without reaching the finish: expected {} input ticks, replayed {}, progress {}",
+                    session.verification.solution().size(), session.inputs.size(), m_gameState.m_currentProgress);
+                stop("GD-Bot: solution could not be reproduced");
+            }
             // A finish may occur inside a physics tick. Complete that entire
             // update before restarting; postUpdate is still inside the batch.
             if (session.owner == static_cast<GJBaseGameLayer*>(this) && !session.resetting && session.pendingReset) {
@@ -140,15 +149,21 @@ class $modify(BotCommands, GJBaseGameLayer) {
             // timing instead of silently writing a replay with incorrect frames.
             if (halfTick || !std::isfinite(dt) || std::abs(dt - 1.f / 240.f) > 0.00001f) {
                 stop("GD-Bot: requires 240 TPS without half ticks");
-            } else if (session.verification.replaying() && session.inputs.size() >= session.verification.solution().size()) {
-                log::warn("Verification ran out of inputs: expected {}, replayed {}, progress {}",
-                    session.verification.solution().size(), session.inputs.size(), m_gameState.m_currentProgress);
-                stop("GD-Bot: solution could not be reproduced");
             } else if (!session.verification.replaying() && session.search->atLimit()) {
                 session.failed = true;
                 session.pendingReset = true;
             } else {
-                auto mask = session.verification.replaying() ? session.verification.solution()[session.inputs.size()] : session.search->next();
+                uint8_t mask;
+                if (session.verification.replaying()) {
+                    auto const& candidate = session.verification.solution();
+                    // Keep the last button state for any remaining ticks in
+                    // this frame; record them so final cleanup is exported at
+                    // the actual verified finish rather than too early.
+                    mask = session.inputs.size() < candidate.size() ? candidate[session.inputs.size()] :
+                        (candidate.empty() ? 0 : candidate.back());
+                } else {
+                    mask = session.search->next();
+                }
                 session.inputs.push_back(mask);
                 session.injecting = true;
                 for (unsigned p = 0; p < 2; ++p) {
@@ -284,7 +299,8 @@ class $modify(BotPlayLayer, PlayLayer) {
             stop("GD-Bot: completion changed during verification");
             return;
         }
-        log::info("Verification reached the finish with {} matching input ticks", session.inputs.size());
+        log::info("Verification reached the finish: {} replayed ticks, {} candidate ticks, matching input events",
+            session.inputs.size(), session.verification.solution().size());
         try {
             auto trace = gdbot::inputTrace(session.inputs);
             std::ostringstream difference;

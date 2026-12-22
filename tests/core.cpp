@@ -47,6 +47,28 @@ void checkVerificationFinish() {
     std::vector<uint8_t> early{0, 1};
     check(verification.finish(early) == gdbot::FinishResult::Mismatch,
         "early finish was accepted as full verification");
+
+    verification.clear();
+    verification.finish(candidate);
+    verification.onReset();
+    auto finishingFrame = candidate;
+    finishingFrame.insert(finishingFrame.end(), {0, 0, 0});
+    check(verification.finish(finishingFrame) == gdbot::FinishResult::Matched,
+        "unchanged ticks in the finishing frame incorrectly failed verification");
+    verification.clear();
+    std::vector<uint8_t> heldCandidate{0, 1, 1};
+    verification.finish(heldCandidate);
+    verification.onReset();
+    std::vector<uint8_t> heldFinishingFrame{0, 1, 1, 1, 1};
+    check(verification.finish(heldFinishingFrame) == gdbot::FinishResult::Matched,
+        "held tail in finishing frame incorrectly failed verification");
+    verification.clear();
+    verification.finish(candidate);
+    verification.onReset();
+    auto extraInput = candidate;
+    extraInput.push_back(1);
+    check(verification.finish(extraInput) == gdbot::FinishResult::Mismatch,
+        "an actual extra input event was accepted");
     verification.clear();
     verification.skipCandidate(candidate);
     check(verification.solution() == candidate, "duplicate skip lost its terminal prefix");

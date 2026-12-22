@@ -108,6 +108,10 @@ solution. Finish signals are captured before the completion animation, including
 classic End triggers. Resets use a full restart between complete game updates,
 outside collision handling and postUpdate. Delayed level-complete callbacks are
 ignored while the bot is active; they cannot verify a candidate.
+Verification waits until the current physics batch has finished before checking
+for a timeout. Any remaining ticks in that batch keep the final button state.
+Matching compares the actual input events, allowing unchanged tail ticks;
+the exported cleanup release uses the verified finish tick.
 
 There are **2^N** possible sequences of N ticks, or **4^N** with independent
 inputs for two players. Exhaustive searches can take extremely long and produce

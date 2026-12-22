@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <span>
 #include <vector>
+#include "InputTrace.hpp"
 
 namespace gdbot {
 enum class FinishResult { NeedsReplay, Matched, Mismatch, Ignored };
@@ -30,8 +31,9 @@ public:
         }
         if (m_phase != Phase::Replaying) return FinishResult::Ignored;
         m_phase = Phase::Finished;
-        bool matches = inputs.size() == m_solution.size() &&
-            std::equal(inputs.begin(), inputs.end(), m_solution.begin());
+        // A render frame can contain several physics ticks. Completion can be
+        // reported later in that batch without introducing another input.
+        bool matches = inputTrace(inputs) == inputTrace(m_solution);
         return matches ? FinishResult::Matched : FinishResult::Mismatch;
     }
 };
