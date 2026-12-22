@@ -39,7 +39,6 @@ class Search {
         size_t firstTick;
         uint8_t heldAtDeath;
         bool splitParent;
-        bool sustained = false;
         std::optional<OppositeTrial> opposite;
         bool oppositeTried = false;
         uint8_t heldState() const { return (mask & holdMask) ^ heldAtDeath; }
@@ -48,6 +47,7 @@ class Search {
     uint8_t m_holdPlayers = 0;
     uint8_t m_previousInput = 0;
     uint8_t m_tailHold = 0;
+    std::vector<uint8_t> m_observedHoldModes;
     std::array<size_t, 2> m_holdStarts{};
     std::vector<Rescue> m_rescues;
     // The numeric successor of the latest completion. Death rescues retain
@@ -59,11 +59,17 @@ class Search {
         m_tailHold = 0;
         if (!m_rescues.empty()) m_path.resize(m_rescues.front().clickTick + 1, 0);
         for (auto const& rescue : m_rescues) {
+            auto previousSize = m_path.size();
             m_path.resize(rescue.endTick(), m_tailHold);
-            for (size_t tick = rescue.clickTick; tick < rescue.endTick(); ++tick)
+            // Rebuilding a later rescue must retain releases observed when
+            // leaving Wave/Ship, rather than filling that earlier gap held.
+            for (size_t tick = previousSize; tick < m_path.size() && tick < m_observedHoldModes.size(); ++tick)
+                m_path[tick] &= m_observedHoldModes[tick];
+            for (size_t tick = rescue.clickTick; tick < rescue.endTick(); ++tick) {
                 m_path[tick] = rescue.heldState() |
                     (tick == rescue.clickTick ? rescue.mask & ~rescue.holdMask : 0);
-            m_tailHold = rescue.sustained ? rescue.heldState() : 0;
+            }
+            m_tailHold = rescue.heldState();
         }
         m_cursor = 0;
     }
@@ -119,17 +125,13 @@ class Search {
             auto& previous = m_rescues.back();
             auto continuous = previous.mask & previous.holdMask & m_holdPlayers;
             if (continuous && ((m_previousInput ^ previous.heldState()) & continuous) == 0) {
-                // Slopes can move the collision earlier as the start shifts.
-                // Keep shifting the start; allow the hold to continue beyond
-                // the original collision rather than forcing the old cutoff.
-                if (deathTick < previous.deathTick) previous.sustained = true;
                 if (deathTick > previous.clickTick + 1 && deathTick - 1 >= currentModeStart)
                     previous.opposite = OppositeTrial{deathTick, currentModeStart, m_holdPlayers,
                         uint8_t(stateBeforeDeath & m_holdPlayers)};
             }
         }
         if (m_rescues.empty() || deathTick > m_rescues.back().deathTick) {
-            bool splitParent = !m_rescues.empty() && m_rescues.back().sustained;
+            bool splitParent = !m_rescues.empty() && m_rescues.back().holdMask != 0;
             size_t firstAllowed = m_rescues.empty() ? 0 :
                 (splitParent ? m_rescues.back().clickTick + 1 : m_rescues.back().endTick());
             size_t firstHoldTick = 0;
@@ -158,7 +160,11 @@ public:
     uint8_t next(uint8_t holdPlayers = 0, uint8_t modeChanges = 0) {
         if (atLimit()) throw std::out_of_range("search horizon");
         holdPlayers &= m_choices == 4 ? 3 : 1;
-        if (m_cursor == 0) m_holdPlayers = 0;
+        if (m_cursor == 0) {
+            m_holdPlayers = 0;
+            m_observedHoldModes.clear();
+        }
+        m_observedHoldModes.push_back(holdPlayers);
         for (unsigned p = 0; p < 2; ++p)
             if ((holdPlayers & (1u << p)) && (!(m_holdPlayers & (1u << p)) || (modeChanges & (1u << p)))) m_holdStarts[p] = m_cursor;
         m_holdPlayers = holdPlayers;

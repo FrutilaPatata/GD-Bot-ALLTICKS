@@ -1,3 +1,10 @@
+# v0.1.9
+
+- Keep Wave/Ship trial states beyond the old fatal tick from the first retry.
+- Preserve the full prefix before each press or release transition.
+- Retain releases observed when leaving Wave/Ship while rebuilding a later rescue.
+- Added exact long-prefix press and release regressions matching the clarified examples.
+
 # v0.1.8
 
 - Detect Wave and Ship per player on every input tick, including gamemode transitions.

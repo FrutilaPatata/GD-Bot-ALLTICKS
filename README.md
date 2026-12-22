@@ -135,20 +135,22 @@ of moving an isolated click. The mod checks each player's current gamemode at
 every input tick, including transitions between Wave and Ship. **Robot and all
 other modes keep one-tick click trials.** No extra setting is required.
 
-For a fixed fatal tick, retries look like this (the fatal tick is omitted):
+Each trial preserves the full prefix and switches the state one tick before
+death. The new state continues while the player remains in Wave/Ship, without
+an automatic cutoff at the old fatal tick. For example, omitting the fatal tick:
 
 ```text
-000000000
-000000001
-000000011
-000000111
-000001111
-00001111100000000
+0000000000000
+000000000000111111111111
+
+111111
+11111000000000000000
 ```
 
-The initial hold ends at the old fatal tick. If shifting the input causes an
-earlier death, as can happen on a slope, the search keeps moving the start
-earlier and allows that hold to continue past the obsolete fatal tick:
+Failures move the transition one tick earlier. If moving the input also shifts
+the collision earlier, attempt lengths shrink accordingly; once the attempt
+gets farther, it retains that prefix and tries the opposite state before the
+new death:
 
 ```text
 00000000
@@ -318,7 +320,7 @@ Death-backtracking tests reproduce the example sequence, preserve successful
 prefixes, backtrack exhausted child clicks, cycle P2 masks and solve a two-hazard
 toy level without changing the exhaustive-mode tests. Completion tests cover
 the requested binary successors, all base-2/base-4 patterns of three ticks,
-carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Continuous-control tests reproduce growing held intervals, the variable-length
+carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Continuous-control tests reproduce persistent presses/releases with long prefixes, growing intervals, the variable-length
 slope example, portal boundaries, mixed P1/P2 modes, and tick limits. A deterministic
 challenge checks that held/released/held intervals can be combined to finish.
 Pacing tests cover fractional, 10×, 100× and unlimited rates, invalid values,

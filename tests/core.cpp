@@ -153,20 +153,42 @@ void checkWaveBacktracking() {
         check(run(wave, 10) == expected, "wave did not grow the held interval");
     }
     check(wave.advance(), "missing successful wave interval");
-    check(run(wave, 18) == "00001111100000000", "wave hold did not stop at the old death tick");
+    check(run(wave, 18) == "00001111111111111", "wave hold stopped at the old death tick");
     check(wave.advance(), "later wave death did not add a hold");
-    check(run(wave, 18) == "00001111100000001", "new hold erased the successful wave interval");
+    check(run(wave, 18) == "00001111111111110", "release erased the successful wave prefix");
     check(wave.advance(), "second wave hold did not grow");
-    check(run(wave, 18) == "00001111100000011", "second wave hold was not contiguous");
+    check(run(wave, 18) == "00001111111111100", "release did not grow earlier");
     wave.replay();
     check(wave.advance(18), "wave completion did not increment");
     run(wave, 18);
     check(wave.path().back() == 1, "wave completion lost numeric successor");
 
+    // Preserve the entire prefix and carry the new state until actual death,
+    // even when the attempt grows well beyond the previous fatal tick.
+    gdbot::Search persistent(0, false, true);
+    check(run(persistent, 14) == std::string(13, '0'), "persistent baseline changed");
+    check(persistent.advance(), "persistent press could not start");
+    check(run(persistent, 25) == std::string(12, '0') + std::string(12, '1'),
+        "press did not preserve the long prefix or stopped early");
+    check(persistent.advance(), "persistent release could not start");
+    check(run(persistent, 40) == std::string(12, '0') + std::string(11, '1') + std::string(16, '0'),
+        "release did not preserve the held prefix through the longer attempt");
+
+    gdbot::Search heldPrefix(0, false, true);
+    for (unsigned value = 0; value < 63; ++value) {
+        run(heldPrefix, 6);
+        check(heldPrefix.advance(6), "could not prepare the all-held prefix");
+    }
+    check(run(heldPrefix, 7) == "111111", "all-held baseline changed");
+    check(heldPrefix.advance(), "all-held prefix could not try a release");
+    check(run(heldPrefix, 21) == "11111000000000000000",
+        "release failed to preserve the all-held prefix or stopped early");
+
     gdbot::Search portal(0, false, true);
     run(portal, 6, 1, 3);
     check(portal.advance() && run(portal, 6, 1, 3) == "00001", "wrong first portal hold");
     check(portal.advance() && run(portal, 6, 1, 3) == "00011", "wrong grown portal hold");
+    check(portal.advance() && run(portal, 6, 1, 3) == "00010", "portal release lost the held prefix");
     check(!portal.advance(), "wave hold moved before wave entry");
 
     // P1 remains a one-tick click while independent P2 is a wave.
@@ -251,6 +273,7 @@ void checkWaveBacktracking() {
     transitionRun();
     check(continuousPortal.advance() && transitionRun() == "00001", "mode transition lost first hold");
     check(continuousPortal.advance() && transitionRun() == "00011", "mode transition lost grown hold");
+    check(continuousPortal.advance() && transitionRun() == "00010", "mode transition release lost the prefix");
     check(!continuousPortal.advance(), "continuous hold crossed a gamemode transition");
 
     gdbot::Search limited(5, false, true);
