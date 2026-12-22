@@ -1,6 +1,7 @@
 #include "Search.hpp"
 #include "Replay.hpp"
 #include "InputTrace.hpp"
+#include "AudioSpeed.hpp"
 #include <iostream>
 #include <functional>
 #include <set>
@@ -9,6 +10,31 @@
 
 void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkAudioSpeed() {
+    struct Group {
+        float pitch = 1.f;
+        bool rejectRead = false;
+        bool rejectWrite = false;
+        int getPitch(float* value) { if (rejectRead) return 1; *value = pitch; return 0; }
+        int setPitch(float value) { if (rejectWrite) return 1; pitch = value; return 0; }
+    } first{1.25f}, second{0.5f};
+    gdbot::AudioSpeed<Group> speed;
+    check(speed.apply(&first, 10.f) && first.pitch == 12.5f, "audio rate did not scale");
+    check(speed.apply(&first, 10.f) && first.pitch == 12.5f, "audio multiplier compounded");
+    check(speed.restore() && first.pitch == 1.25f, "pause/stop did not restore original pitch");
+    check(speed.restore() && first.pitch == 1.25f, "repeated Stop changed audio");
+    check(speed.apply(&first, 10.f) && first.pitch == 12.5f, "resume did not accelerate audio");
+    check(speed.apply(&second, 10.f) && first.pitch == 1.25f && second.pitch == 5.f,
+        "changing audio group left original group accelerated");
+    check(speed.restore() && second.pitch == 0.5f, "non-default pitch was not restored");
+    second.rejectRead = true;
+    check(!speed.apply(&second, 10.f) && second.pitch == 0.5f, "failed read changed audio pitch");
+    second.rejectRead = false;
+    second.rejectWrite = true;
+    check(!speed.apply(&second, 10.f) && second.pitch == 0.5f, "failed override changed baseline");
+    check(!speed.apply(nullptr, 10.f), "missing audio device was accepted");
 }
 
 void checkUniqueInputs() {
@@ -91,6 +117,7 @@ void checkAllSolutions(bool twoPlayers) {
 }
 
 int main() {
+    checkAudioSpeed();
     checkUniqueInputs();
     checkAllSolutions(false);
     checkAllSolutions(true);

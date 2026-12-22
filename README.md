@@ -28,6 +28,7 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 
 | Setting | What it does |
 | --- | --- |
+| **Speedhack audio** | Speeds up music and sounds with the 10× search. Enabled by default. Pitch changes too; the previous audio rate is restored when paused or stopped. |
 | **Export to Silicate** | Saves directly to Silicate's replay folder when it is loaded. Enabled by default; otherwise uses GD-Bot's own folder. |
 | **Maximum ticks per attempt** | Limits the length of each sequence. The default is **2400 ticks = 10 seconds** at 240 TPS. Increase it to cover the whole level; for example, 60 seconds requires at least 14400 ticks. |
 | **Maximum attempts** | Limits search attempts. **0 means unlimited** and is the default. Verification runs do not count as new search attempts. |
@@ -113,7 +114,10 @@ During an active search and its verification runs, GD-Bot advances ten ordinary
 game updates per rendered frame. Each update keeps its original delta, and
 physics inputs and SLC exports remain at **240 TPS**. The level is displayed
 at a target **10× speed**; actual throughput depends on your hardware and other
-mods. Music is not accelerated and may fall out of sync during the search.
+mods. **Speedhack audio** accelerates the audio too, with a corresponding pitch
+change. Disable it to keep audio at its normal rate. The previous audio pitch
+is restored on pause, Stop, completion and exit, and reapplied on resume while
+a search remains active.
 Pause menus, other levels, and normal play keep their usual update rate. The
 extra updates stop as soon as the search stops or the level is paused.
 

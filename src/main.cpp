@@ -2,9 +2,11 @@
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include <Geode/fmod/fmod.hpp>
 #include "Search.hpp"
 #include "Replay.hpp"
 #include "InputTrace.hpp"
+#include "AudioSpeed.hpp"
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -38,7 +40,31 @@ struct Session {
     bool verifying = false;
     bool completed = false;
     bool silicateExport = false;
+    bool speedhackAudio = true;
+    bool audioFailed = false;
 } session;
+gdbot::AudioSpeed<FMOD::ChannelGroup> searchAudio;
+
+void restoreSearchAudio() {
+    if (!searchAudio.restore()) log::warn("Could not restore the previous audio pitch");
+}
+
+void syncSearchAudio(bool running) {
+    if (!running || !session.speedhackAudio || session.audioFailed) {
+        restoreSearchAudio();
+        return;
+    }
+    auto engine = FMODAudioEngine::get();
+    FMOD::ChannelGroup* master = nullptr;
+    if (!engine || !engine->m_system ||
+        engine->m_system->getMasterChannelGroup(&master) != FMOD_OK ||
+        !searchAudio.apply(master, 10.f)) {
+        session.audioFailed = true;
+        restoreSearchAudio();
+        log::warn("Speedhack audio could not be enabled");
+        Notification::create("GD-Bot: could not enable Speedhack audio", NotificationIcon::Info)->show();
+    }
+}
 
 void releaseButtons() {
     if (!session.owner) return;
@@ -57,6 +83,7 @@ void cancelDelayedRestart() {
 
 void stop(std::string const& message, bool resetAttempt = true) {
     session.active = false;
+    restoreSearchAudio();
     releaseButtons();
     session.pendingReset = resetAttempt;
     session.failed = false;
@@ -74,6 +101,8 @@ class $modify(BotCommands, GJBaseGameLayer) {
             return session.active && static_cast<GJBaseGameLayer*>(this) == session.owner
                 && !session.owner->m_isPaused;
         };
+        bool ours = static_cast<GJBaseGameLayer*>(this) == session.owner;
+        if (ours) syncSearchAudio(searching());
         auto passes = searching() ? 10u : 1u;
         for (unsigned pass = 0; pass < passes; ++pass) {
             if (pass != 0 && !searching()) break;
@@ -81,6 +110,7 @@ class $modify(BotCommands, GJBaseGameLayer) {
             // game's physics subdivision and exported 240 TPS stay unchanged.
             GJBaseGameLayer::update(dt);
         }
+        if (ours && !searching()) restoreSearchAudio();
     }
 
     void handleButton(bool down, int button, bool player1) {
@@ -246,6 +276,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (session.owner == this) {
+            restoreSearchAudio();
             session.active = false;
             releaseButtons();
             session = Session{};
@@ -254,13 +285,17 @@ class $modify(BotPlayLayer, PlayLayer) {
     }
 
     void onExit() {
-        if (session.owner == this) session = Session{};
+        if (session.owner == this) {
+            restoreSearchAudio();
+            session = Session{};
+        }
         PlayLayer::onExit();
     }
 };
 
 class $modify(BotPauseLayer, PauseLayer) {
     void customSetup() {
+        restoreSearchAudio();
         PauseLayer::customSetup();
         addBotControls();
     }
@@ -308,10 +343,12 @@ class $modify(BotPauseLayer, PauseLayer) {
         }
         bool originalTestMode = session.owner == play && session.restoreTestMode
             ? session.savedTestMode : play->m_isTestMode;
+        restoreSearchAudio();
         session = Session{};
         session.owner = play;
         session.levelName = play->m_level->m_levelName;
         session.savedTestMode = originalTestMode;
+        session.speedhackAudio = Mod::get()->getSettingValue<bool>("speedhack-audio");
         session.restoreTestMode = true;
         session.search = std::make_unique<gdbot::Search>(
             Mod::get()->getSettingValue<int64_t>("max-ticks"),

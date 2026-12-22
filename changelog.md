@@ -1,5 +1,7 @@
 # v0.1.3
 
+- Added Speedhack audio to accelerate music and sounds with the 10× search.
+- Restore the previous audio pitch on pause, Stop, completion and exit.
 - Replaced the Start/Stop toggle with separate controls and fixed callbacks.
 - Stop now stays paused and cancels pending bot restarts without resetting.
 - Preserve the original test-mode state when starting again after a manual stop.

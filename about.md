@@ -12,6 +12,7 @@ as an SLC v3 replay. Includes optional file-based integration with
 3. Set **Maximum attempts** to `0` for unlimited search attempts.
 4. Leave **Export to Silicate** enabled to use Silicate's replay library.
    Enable **Independent player 2 inputs** for classic two-player levels.
+   Leave **Speedhack audio** enabled to accelerate music and sounds too.
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
    and press **Start GD-Bot**.
@@ -48,5 +49,6 @@ does not save the search position. Platformer, practice mode and Start Pos
 are unsupported. In-game behavior still needs validation.
 
 10× speed applies only while searching and verifying. Actual speed depends on
-hardware performance. Music stays at its normal speed; pause menus and normal
-play use their usual update rate.
+hardware performance. **Speedhack audio** also accelerates music and sounds,
+including their pitch. Its previous audio rate is restored on pause, Stop,
+completion and exit. Pause menus and normal play use their usual update rate.

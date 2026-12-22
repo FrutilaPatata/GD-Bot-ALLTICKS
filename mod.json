@@ -10,6 +10,11 @@
         "peony.silicate": { "version": ">=1.1.5", "required": false }
     },
     "settings": {
+        "speedhack-audio": {
+            "type": "bool", "name": "Speedhack audio",
+            "description": "Speed up music and sounds with the 10x search. Restores the previous audio rate when paused or stopped. Changes pitch too.",
+            "default": true
+        },
         "silicate-export": {
             "type": "bool", "name": "Export to Silicate",
             "description": "Save directly to Silicate's replay folder when loaded. Turn off its playback and recording while searching.",
