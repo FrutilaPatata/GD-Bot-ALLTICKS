@@ -16,6 +16,8 @@ struct Session {
     std::unique_ptr<gdbot::Search> search;
     std::vector<uint8_t> inputs;
     std::vector<uint8_t> solution;
+    std::filesystem::path outputDirectory;
+    uint64_t exported = 0;
     uint64_t attempt = 1;
     uint64_t maxAttempts = 0;
     uint8_t held = 0;
@@ -26,6 +28,7 @@ struct Session {
     bool savedTestMode = false;
     bool restoreTestMode = false;
     bool verifying = false;
+    bool completed = false;
 } session;
 
 void releaseButtons() {
@@ -43,7 +46,7 @@ void stop(std::string const& message) {
     session.pendingReset = true;
     session.failed = false;
     log::info("GD-Bot: {}", message);
-    Notification::create(message, NotificationIcon::Info, 6.f)->show();
+    Notification::create(fmt::format("{} ({} exportadas)", message, session.exported), NotificationIcon::Info, 6.f)->show();
 }
 }
 
@@ -84,19 +87,22 @@ class $modify(BotCommands, GJBaseGameLayer) {
 class $modify(BotPlayLayer, PlayLayer) {
     void resetLevel() {
         bool ours = session.owner == this;
-        if (ours && session.active && session.failed) {
-            if (session.attempt >= session.maxAttempts) {
+        if (ours && session.active && (session.failed || session.completed)) {
+            if (session.maxAttempts != 0 && session.attempt >= session.maxAttempts) {
                 stop("GD-Bot: limite de intentos alcanzado");
-            } else if (!session.search->advance()) {
+            } else if (!(session.completed ? session.search->advance(session.solution.size()) : session.search->advance())) {
                 stop("GD-Bot: todas las secuencias del horizonte agotadas");
             } else {
                 ++session.attempt;
+                session.verifying = false;
+                session.solution.clear();
             }
         }
         if (ours) {
             releaseButtons();
             session.pendingReset = false;
             session.failed = false;
+            session.completed = false;
             session.inputs.clear();
             if (session.active) session.search->replay();
         }
@@ -115,7 +121,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         PlayLayer::destroyPlayer(player, object);
-        if (session.owner == this && session.active && player->m_isDead) {
+        if (session.owner == this && session.active && !session.pendingReset && player->m_isDead) {
             if (session.verifying) {
                 stop("GD-Bot: la solucion murio al verificarla");
                 return;
@@ -148,14 +154,18 @@ class $modify(BotPlayLayer, PlayLayer) {
             Notification::create("GD-Bot: verificando solucion...", NotificationIcon::Info)->show();
             return;
         }
+        if (session.inputs != session.solution) {
+            stop("GD-Bot: el completado cambio al verificarlo");
+            return;
+        }
         try {
-            auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::system_clock::now().time_since_epoch()).count();
-            auto directory = std::filesystem::path(Mod::get()->getSaveDir().string()) / "replays";
-            auto path = directory / fmt::format("level-{}-{}.slc", m_level->m_levelID.value(), stamp);
+            auto path = session.outputDirectory / fmt::format("solution-{:08}.slc", session.exported + 1);
             gdbot::saveReplay(path, session.inputs);
+            ++session.exported;
             log::info("Replay SLC guardado en {}", path.string());
-            stop("GD-Bot: nivel resuelto, replay .slc guardado");
+            Notification::create(fmt::format("GD-Bot: {} exportadas, buscando mas...", session.exported), NotificationIcon::Info)->show();
+            session.completed = true;
+            session.pendingReset = true;
         } catch (std::exception const& error) {
             log::error("No se pudo exportar SLC: {}", error.what());
             stop("GD-Bot: error al guardar; revisa el log");
@@ -213,6 +223,10 @@ class $modify(BotPauseLayer, PauseLayer) {
             Mod::get()->getSettingValue<int64_t>("max-ticks"),
             Mod::get()->getSettingValue<bool>("two-players"));
         session.maxAttempts = Mod::get()->getSettingValue<int64_t>("max-attempts");
+        auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        session.outputDirectory = std::filesystem::path(Mod::get()->getSaveDir().string()) /
+            "replays" / fmt::format("level-{}-{}", play->m_level->m_levelID.value(), stamp);
         session.active = true;
         play->m_isTestMode = true;
         // A full restart ensures no start-position/checkpoint state is reused.

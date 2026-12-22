@@ -1,6 +1,7 @@
 #include "Search.hpp"
 #include "Replay.hpp"
 #include <iostream>
+#include <functional>
 #include <set>
 #include <sstream>
 
@@ -8,7 +9,58 @@ void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+// A small deterministic game with deaths, early completions and horizon exits.
+// Compare every collected solution with an independent full-tree traversal.
+void checkAllSolutions(bool twoPlayers) {
+    auto outcome = [](std::vector<uint8_t> const& path) {
+        if (path.size() == 2 && path[0] == 0 && path[1] == 0) return -1;
+        if (path.size() == 2 && path[0] == 1 && path[1] == 0) return 1;
+        if (path.size() == 4 && ((path[2] ^ path[3]) & 1)) return 1;
+        return 0;
+    };
+    std::set<std::vector<uint8_t>> expected;
+    std::function<void(std::vector<uint8_t>)> visit = [&](auto path) {
+        int result = outcome(path);
+        if (result == 1) expected.insert(path);
+        if (result != 0 || path.size() == 4) return;
+        for (uint8_t choice = 0; choice < (twoPlayers ? 4 : 2); ++choice) {
+            auto child = path;
+            child.push_back(choice);
+            visit(std::move(child));
+        }
+    };
+    visit({});
+
+    gdbot::Search search(4, twoPlayers);
+    std::set<std::vector<uint8_t>> exported;
+    bool more = true;
+    size_t attempts = 0;
+    while (more) {
+        check(++attempts <= 256, "collection failed to terminate");
+        std::vector<uint8_t> inputs;
+        int result = 0;
+        while (!search.atLimit()) {
+            inputs.push_back(search.next());
+            result = outcome(inputs);
+            if (result != 0) break;
+        }
+        if (result == 1) {
+            // The game hook replays saved inputs separately during verification;
+            // it rewinds the search cursor but doesn't consume it again.
+            search.replay();
+            check(exported.insert(inputs).second, "duplicate winning replay");
+            more = search.advance(inputs.size());
+        } else {
+            more = search.advance();
+        }
+    }
+    check(exported.size() > 1, "stopped after first winning replay");
+    check(exported == expected, "collection missed or invented a winning path");
+}
+
 int main() {
+    checkAllSolutions(false);
+    checkAllSolutions(true);
     for (bool twoPlayers : {false, true}) {
         gdbot::Search search(4, twoPlayers);
         std::set<std::vector<uint8_t>> paths;

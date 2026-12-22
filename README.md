@@ -2,21 +2,27 @@
 
 Mod experimental para **Geometry Dash 2.2091 / Geode 6.1.0, Windows de 64 bits**
 (tambien como destino para el juego ejecutado con Proton en Linux).
-Busca secuencias de clics de salto en niveles clasicos y exporta una solucion
+Busca secuencias de clics de salto en niveles clasicos y exporta cada solucion de 0% a 100%
 en **SLC v3**, el formato publicado por [Silicate Bot](https://github.com/silicate-bot/slc).
 
 ## Uso
 
 1. Compila e instala `fp.gd-bot.geode` en `Geometry Dash/geode/mods/`.
-2. En los ajustes de GD-Bot configura el horizonte y el limite de intentos.
+2. En los ajustes de GD-Bot configura un horizonte suficientemente largo para
+   completar el nivel. Deja el limite de intentos en **0** para no limitar la busqueda.
 3. Entra a un nivel clasico, abre pausa y pulsa **Iniciar GD-Bot**.
 4. El bot reinicia desde el principio, ensaya entradas y vuelve a empezar al morir.
-5. Si completa el nivel, repite la solucion una vez para verificarla y la exporta.
-   Para detenerlo antes, abre pausa y pulsa **Detener GD-Bot**.
+5. Cada vez que completa el nivel, repite esa solucion para verificarla, la
+   exporta y sigue probando otras secuencias. No se detiene en la primera.
+6. Termina al agotar el arbol del horizonte, alcanzar el limite de intentos
+   (si lo configuraste), o al pulsar **Detener GD-Bot** desde pausa.
 
-Los archivos quedan en la carpeta de guardado del mod, subcarpeta `replays/`,
-con nombre `level-ID-FECHA.slc`. Abre la carpeta de guardado desde la ficha del
-mod en Geode. El log tambien muestra la ruta completa.
+Cada busqueda guarda sus archivos en `replays/level-ID-FECHA/`, dentro de la
+carpeta de guardado del mod, con nombres `solution-00000001.slc`,
+`solution-00000002.slc`, etc. Cada archivo contiene una secuencia completa y
+verificada del 0% al 100%. Abre la carpeta de guardado desde la ficha del mod
+en Geode. El log tambien muestra cada ruta completa. Las notificaciones
+indican cuantas soluciones se han exportado.
 
 El mod usa modo de prueba durante la busqueda y omite el guardado normal de
 completado. Al detenerse reinicia el intento y restaura el modo anterior.
@@ -30,15 +36,21 @@ cuatro combinaciones de estado de ambos jugadores. Mantener un boton no genera
 clics repetidos.
 
 La busqueda recorre el arbol en profundidad, vuelve a simular cada prefijo desde
-el inicio y descarta las continuaciones de un prefijo que ya murio. No usa
+el inicio y descarta las continuaciones de un prefijo que ya murio o completo
+el nivel. Las entradas posteriores al primer completado no forman otra
+solucion de 0% a 100%. No usa
 noclip ni un simulador aproximado de colisiones. Los reinicios se hacen al final
 del lote de fisica para evitar reiniciar dentro de una colision.
 
 Hay **2^N** secuencias posibles de N ticks, o **4^N** con dos jugadores.
-Los valores iniciales son 2400 ticks (10 segundos) y 10000 intentos.
-Solo agota todas las posibilidades del horizonte si el limite de intentos lo
-permite; alcanzar un limite no demuestra que el nivel sea imposible. Puede ser
-extremadamente lento en niveles largos; no hay aceleracion ni checkpoints.
+Los valores iniciales son 2400 ticks (10 segundos) y **0 intentos como limite
+(sin limite)**. Aumenta los ticks si el nivel necesita mas de 10 segundos.
+Un limite de intentos mayor que 0 permite detenerse antes de agotar el arbol;
+alcanzar un limite no demuestra que el nivel sea imposible ni que ya se hayan
+exportado todas sus soluciones. Las verificaciones no cuentan como nuevos
+intentos de busqueda. Puede ser extremadamente lento y producir muchisimos
+archivos; no hay aceleracion ni checkpoints. Detener la busqueda conserva los
+archivos exportados, pero no guarda la posicion para reanudarla.
 
 Requiere pasos de **1/240 segundos**, sin half ticks, TPS bypass ni otros mods
 que alteren las entradas o la fisica. Si recibe otro paso, se detiene.
@@ -78,7 +90,9 @@ ctest --test-dir build-tests --output-on-failure
 ```
 
 Comprueban la enumeracion exhaustiva de arboles pequenos para uno y dos
-jugadores, la poda de prefijos y un round trip con el lector oficial SLC v3,
+jugadores, la recoleccion de todas las soluciones frente a un recorrido
+independiente (incluyendo completados tempranos y reinicios de verificacion),
+la poda de prefijos y un round trip con el lector oficial SLC v3,
 incluidos tick 0, entradas simultaneas de P1/P2 y liberacion final de botones.
 Tambien comprueban la escritura y lectura del archivo exportado.
 

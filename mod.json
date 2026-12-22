@@ -5,7 +5,7 @@
     "name": "GD-Bot",
     "version": "v0.1.0",
     "developer": "Leon",
-    "description": "Busca secuencias de clics y exporta replays SLC v3.",
+    "description": "Explora secuencias de 0% a 100% y exporta cada solucion en SLC v3.",
     "settings": {
         "max-ticks": {
             "type": "int", "name": "Maximo de ticks por intento",
@@ -13,7 +13,8 @@
         },
         "max-attempts": {
             "type": "int", "name": "Maximo de intentos",
-            "default": 10000, "min": 1, "max": 100000000
+            "description": "0 = sin limite de intentos. Sigue buscando despues de cada solucion.",
+            "default": 0, "min": 0, "max": 100000000
         },
         "two-players": {
             "type": "bool", "name": "Explorar clics independientes de P2",
