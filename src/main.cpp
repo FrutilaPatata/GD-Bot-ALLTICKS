@@ -256,14 +256,6 @@ class $modify(BotPlayLayer, PlayLayer) {
         PlayLayer::playEndAnimationToPos(position);
     }
 
-    void activateEndTrigger(int targetID, bool reverse, bool lockPlayerY) {
-        if (session.owner == this && session.active) {
-            handleBotFinish();
-            return;
-        }
-        PlayLayer::activateEndTrigger(targetID, reverse, lockPlayerY);
-    }
-
     void levelComplete() {
         // Completion animations/callbacks never verify a candidate. Only an
         // actual finish signal from the current attempt can do that.
