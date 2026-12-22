@@ -1,0 +1,223 @@
+#include <Geode/Geode.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
+#include <Geode/modify/PauseLayer.hpp>
+#include "Search.hpp"
+#include "Replay.hpp"
+#include <chrono>
+#include <cmath>
+#include <memory>
+
+using namespace geode::prelude;
+
+namespace {
+struct Session {
+    PlayLayer* owner = nullptr;
+    std::unique_ptr<gdbot::Search> search;
+    std::vector<uint8_t> inputs;
+    std::vector<uint8_t> solution;
+    uint64_t attempt = 1;
+    uint64_t maxAttempts = 0;
+    uint8_t held = 0;
+    bool active = false;
+    bool injecting = false;
+    bool pendingReset = false;
+    bool failed = false;
+    bool savedTestMode = false;
+    bool restoreTestMode = false;
+    bool verifying = false;
+} session;
+
+void releaseButtons() {
+    if (!session.owner) return;
+    session.injecting = true;
+    session.owner->handleButton(false, 1, true);
+    session.owner->handleButton(false, 1, false);
+    session.injecting = false;
+    session.held = 0;
+}
+
+void stop(std::string const& message) {
+    session.active = false;
+    releaseButtons();
+    session.pendingReset = true;
+    session.failed = false;
+    log::info("GD-Bot: {}", message);
+    Notification::create(message, NotificationIcon::Info, 6.f)->show();
+}
+}
+
+class $modify(BotCommands, GJBaseGameLayer) {
+    void handleButton(bool down, int button, bool player1) {
+        if (session.active && this == session.owner && !session.injecting) return;
+        GJBaseGameLayer::handleButton(down, button, player1);
+    }
+
+    void processCommands(float dt, bool halfTick, bool lastTick) {
+        if (session.active && this == session.owner && !session.pendingReset && !session.failed) {
+            // Fixed TPS is part of the exported replay contract. Reject other
+            // timing instead of silently writing a replay with incorrect frames.
+            if (halfTick || !std::isfinite(dt) || std::abs(dt - 1.f / 240.f) > 0.00001f) {
+                stop("GD-Bot: se requieren 240 TPS sin half ticks");
+            } else if (session.verifying && session.inputs.size() >= session.solution.size()) {
+                stop("GD-Bot: la solucion no se reprodujo");
+            } else if (!session.verifying && session.search->atLimit()) {
+                session.failed = true;
+                session.pendingReset = true;
+            } else {
+                auto mask = session.verifying ? session.solution[session.inputs.size()] : session.search->next();
+                session.inputs.push_back(mask);
+                session.injecting = true;
+                for (unsigned p = 0; p < 2; ++p) {
+                    unsigned bit = 1u << p;
+                    if ((session.held & bit) != (mask & bit))
+                        GJBaseGameLayer::handleButton((mask & bit) != 0, 1, p == 0);
+                }
+                session.injecting = false;
+                session.held = mask;
+            }
+        }
+        GJBaseGameLayer::processCommands(dt, halfTick, lastTick);
+    }
+};
+
+class $modify(BotPlayLayer, PlayLayer) {
+    void resetLevel() {
+        bool ours = session.owner == this;
+        if (ours && session.active && session.failed) {
+            if (session.attempt >= session.maxAttempts) {
+                stop("GD-Bot: limite de intentos alcanzado");
+            } else if (!session.search->advance()) {
+                stop("GD-Bot: todas las secuencias del horizonte agotadas");
+            } else {
+                ++session.attempt;
+            }
+        }
+        if (ours) {
+            releaseButtons();
+            session.pendingReset = false;
+            session.failed = false;
+            session.inputs.clear();
+            if (session.active) session.search->replay();
+        }
+        PlayLayer::resetLevel();
+        if (ours && session.active) {
+            m_isTestMode = true;
+            // Match the SLC metadata seed on every replayed prefix.
+            m_randomSeed = 0;
+            m_replayRandSeed = 0;
+        }
+        if (ours && session.restoreTestMode && !session.active) {
+            m_isTestMode = session.savedTestMode;
+            session.restoreTestMode = false;
+        }
+    }
+
+    void destroyPlayer(PlayerObject* player, GameObject* object) {
+        PlayLayer::destroyPlayer(player, object);
+        if (session.owner == this && session.active && player->m_isDead) {
+            if (session.verifying) {
+                stop("GD-Bot: la solucion murio al verificarla");
+                return;
+            }
+            session.failed = true;
+            session.pendingReset = true;
+        }
+    }
+
+    void postUpdate(float dt) {
+        PlayLayer::postUpdate(dt);
+        if (session.owner == this && session.pendingReset) {
+            // Reset only after the physics batch, never from inside collision
+            // handling. Cancel the game's delayed death restart as well.
+            unschedule(schedule_selector(PlayLayer::delayedResetLevel));
+            resetLevel();
+        }
+    }
+
+    void levelComplete() {
+        if (session.owner != this || !session.active) {
+            PlayLayer::levelComplete();
+            return;
+        }
+        if (session.failed || session.pendingReset) return;
+        if (!session.verifying) {
+            session.solution = session.inputs;
+            session.verifying = true;
+            session.pendingReset = true;
+            Notification::create("GD-Bot: verificando solucion...", NotificationIcon::Info)->show();
+            return;
+        }
+        try {
+            auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+            auto directory = std::filesystem::path(Mod::get()->getSaveDir().string()) / "replays";
+            auto path = directory / fmt::format("level-{}-{}.slc", m_level->m_levelID.value(), stamp);
+            gdbot::saveReplay(path, session.inputs);
+            log::info("Replay SLC guardado en {}", path.string());
+            stop("GD-Bot: nivel resuelto, replay .slc guardado");
+        } catch (std::exception const& error) {
+            log::error("No se pudo exportar SLC: {}", error.what());
+            stop("GD-Bot: error al guardar; revisa el log");
+        }
+        // Keep this attempt in test mode until reset; don't submit completion.
+    }
+
+    void onQuit() {
+        if (session.owner == this) {
+            session.active = false;
+            releaseButtons();
+            session = Session{};
+        }
+        PlayLayer::onQuit();
+    }
+
+    void onExit() {
+        if (session.owner == this) session = Session{};
+        PlayLayer::onExit();
+    }
+};
+
+class $modify(BotPauseLayer, PauseLayer) {
+    void customSetup() {
+        PauseLayer::customSetup();
+        auto menu = CCMenu::create();
+        menu->setPosition({0, 0});
+        menu->setID("gd-bot-menu");
+        auto label = ButtonSprite::create(session.active ? "Detener GD-Bot" : "Iniciar GD-Bot");
+        auto button = CCMenuItemSpriteExtra::create(label, this, menu_selector(BotPauseLayer::onBot));
+        auto size = CCDirector::sharedDirector()->getWinSize();
+        button->setPosition({size.width / 2, 28});
+        button->setScale(0.65f);
+        menu->addChild(button);
+        addChild(menu, 100);
+    }
+
+    void onBot(CCObject*) {
+        auto play = PlayLayer::get();
+        if (!play) return;
+        if (session.active) {
+            stop("GD-Bot detenido");
+            onResume(nullptr);
+            return;
+        }
+        if (play->m_isPlatformer || play->m_isPracticeMode || play->m_startPosObject) {
+            FLAlertLayer::create("GD-Bot", "Usa un nivel clasico en modo normal, sin Start Pos.", "OK")->show();
+            return;
+        }
+        session = Session{};
+        session.owner = play;
+        session.savedTestMode = play->m_isTestMode;
+        session.restoreTestMode = true;
+        session.search = std::make_unique<gdbot::Search>(
+            Mod::get()->getSettingValue<int64_t>("max-ticks"),
+            Mod::get()->getSettingValue<bool>("two-players"));
+        session.maxAttempts = Mod::get()->getSettingValue<int64_t>("max-attempts");
+        session.active = true;
+        play->m_isTestMode = true;
+        // A full restart ensures no start-position/checkpoint state is reused.
+        play->fullReset();
+        onResume(nullptr);
+        Notification::create("GD-Bot: buscando...", NotificationIcon::Info)->show();
+    }
+};

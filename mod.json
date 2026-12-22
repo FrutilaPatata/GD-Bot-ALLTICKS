@@ -1,0 +1,24 @@
+{
+    "geode": "6.1.0",
+    "gd": { "win": "2.2081" },
+    "id": "leon.gd-bot",
+    "name": "GD-Bot",
+    "version": "v0.1.0",
+    "developer": "Leon",
+    "description": "Busca secuencias de clics y exporta replays SLC v3.",
+    "settings": {
+        "max-ticks": {
+            "type": "int", "name": "Maximo de ticks por intento",
+            "default": 2400, "min": 1, "max": 240000
+        },
+        "max-attempts": {
+            "type": "int", "name": "Maximo de intentos",
+            "default": 10000, "min": 1, "max": 100000000
+        },
+        "two-players": {
+            "type": "bool", "name": "Explorar clics independientes de P2",
+            "description": "Activalo para niveles clasicos de dos jugadores.",
+            "default": false
+        }
+    }
+}
