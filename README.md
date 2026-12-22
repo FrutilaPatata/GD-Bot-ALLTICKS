@@ -7,7 +7,7 @@ en **SLC v3**, el formato publicado por [Silicate Bot](https://github.com/silica
 
 ## Uso
 
-1. Compila e instala `leon.gd-bot.geode` en `Geometry Dash/geode/mods/`.
+1. Compila e instala `fp.gd-bot.geode` en `Geometry Dash/geode/mods/`.
 2. En los ajustes de GD-Bot configura el horizonte y el limite de intentos.
 3. Entra a un nivel clasico, abre pausa y pulsa **Iniciar GD-Bot**.
 4. El bot reinicia desde el principio, ensaya entradas y vuelve a empezar al morir.
