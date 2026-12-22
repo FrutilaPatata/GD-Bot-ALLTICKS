@@ -1,5 +1,7 @@
 # GD-Bot
 
+> **AI disclosure:** This project was vibe-coded with **GPT-6.1 Sol**.
+
 An experimental mod for **Geometry Dash 2.2091 / Geode 6.1.0, Windows x64**,
 including the Windows game running through Proton on Linux.
 
