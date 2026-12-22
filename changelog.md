@@ -1,3 +1,11 @@
+# v0.1.6
+
+- Added Death backtracking as the default strategy: try the tick before death,
+  move the click earlier on failure, and keep prefixes that survive farther.
+- Backtrack earlier successful clicks if a later rescue exhausts its positions.
+- Keep exhaustive enumeration available by disabling Death backtracking.
+- Added regression tests matching the example bit sequences and P2 alternatives.
+
 # v0.1.5
 
 - Maximum ticks per attempt now defaults to 0: automatic finish detection with no tick limit.

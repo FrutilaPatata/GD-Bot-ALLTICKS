@@ -13,6 +13,7 @@ as an SLC v3 replay. Includes optional file-based integration with
 4. Leave **Export to Silicate** enabled to use Silicate's replay library.
    Enable **Independent player 2 inputs** for classic two-player levels.
    Leave **Speedhack audio** enabled to accelerate music and sounds too.
+   **Death backtracking** is the default search strategy; turn it off for exhaustive enumeration.
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
    and press **Start GD-Bot**.
@@ -26,8 +27,14 @@ as an SLC v3 replay. Includes optional file-based integration with
 
 ## Results
 
-**GD-Bot: Done!** means the search tree was exhausted. With **Maximum ticks per
-attempt = 0**, attempts end at death or the detected start of the finish animation.
+**GD-Bot: Done!** means the selected strategy ran out of candidates. Death
+backtracking tries a click one tick before death, moves it earlier on failure,
+and preserves earlier clicks that survive farther. If no next click works, it
+backtracks the previous click. This heuristic does not guarantee all solutions;
+disable **Death backtracking** to enumerate every combination.
+
+With **Maximum ticks per attempt = 0**, attempts end at death or the detected
+start of the finish animation.
 With a positive value, the search also has that tick limit.
 Reaching the attempt limit means the search is incomplete.
 The completion popup shows the number of exported replays.

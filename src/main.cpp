@@ -37,6 +37,7 @@ struct Session {
     bool injecting = false;
     bool pendingReset = false;
     bool failed = false;
+    bool hitTickLimit = false;
     bool savedTestMode = false;
     bool restoreTestMode = false;
     bool completed = false;
@@ -97,6 +98,7 @@ void stop(std::string const& message, bool resetAttempt = true) {
     releaseButtons();
     session.pendingReset = resetAttempt;
     session.failed = false;
+    session.hitTickLimit = false;
     session.completed = false;
     session.verification.clear();
     if (!resetAttempt) cancelDelayedRestart();
@@ -151,6 +153,7 @@ class $modify(BotCommands, GJBaseGameLayer) {
                 stop("GD-Bot: requires 240 TPS without half ticks");
             } else if (!session.verification.replaying() && session.search->atLimit()) {
                 session.failed = true;
+                session.hitTickLimit = true;
                 session.pendingReset = true;
             } else {
                 uint8_t mask;
@@ -183,10 +186,13 @@ class $modify(BotPlayLayer, PlayLayer) {
     void resetLevel() {
         bool ours = session.owner == this;
         if (ours && session.active && (session.failed || session.completed)) {
-            bool more = session.completed ? session.search->advance(session.verification.solution().size()) : session.search->advance();
+            bool more = session.completed ? session.search->advance(session.verification.solution().size()) :
+                (session.hitTickLimit ? session.search->advanceAtLimit() : session.search->advance());
             if (!more) {
                 stop("GD-Bot: Done!");
-                auto scope = session.search->automaticEnd()
+                auto scope = session.search->deathBacktracking()
+                    ? "Death-backtracking candidates exhausted. This does not prove all solutions were explored. "
+                    : session.search->automaticEnd()
                     ? "All reachable input branches have been checked. "
                     : "All input sequences within the configured tick limit have been checked. ";
                 auto message = fmt::format(
@@ -208,6 +214,7 @@ class $modify(BotPlayLayer, PlayLayer) {
             releaseButtons();
             session.pendingReset = false;
             session.failed = false;
+            session.hitTickLimit = false;
             session.completed = false;
             session.inputs.clear();
             if (session.active) {
@@ -410,7 +417,8 @@ class $modify(BotPauseLayer, PauseLayer) {
         session.restoreTestMode = true;
         session.search = std::make_unique<gdbot::Search>(
             Mod::get()->getSettingValue<int64_t>("max-ticks"),
-            Mod::get()->getSettingValue<bool>("two-players"));
+            Mod::get()->getSettingValue<bool>("two-players"),
+            Mod::get()->getSettingValue<bool>("death-backtracking"));
         session.maxAttempts = Mod::get()->getSettingValue<int64_t>("max-attempts");
         auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
@@ -430,6 +438,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         }
         log::info("Replay export directory: {}", session.outputDirectory.string());
         log::info("Input difference report: {}", session.differenceReport.string());
+        log::info("Search strategy: {}", session.search->deathBacktracking() ? "death backtracking" : "exhaustive");
         session.active = true;
         play->m_isTestMode = true;
         // All attempts must reset under the same unpaused conditions, including

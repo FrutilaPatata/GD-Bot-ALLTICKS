@@ -30,6 +30,7 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 
 | Setting | What it does |
 | --- | --- |
+| **Death backtracking** | Enabled by default. Try a click one tick before death, move it backwards on failure, and keep prefixes that survive farther. Disable it to use exhaustive enumeration. |
 | **Speedhack audio** | Speeds up music and sounds with the 10× search. Enabled by default. Pitch changes too; the previous audio rate is restored when paused or stopped. |
 | **Export to Silicate** | Saves directly to Silicate's replay folder when it is loaded. Enabled by default; otherwise uses GD-Bot's own folder. |
 | **Maximum ticks per attempt** | **0 = automatic finish detection, with no tick limit** (the default). An attempt runs until death or the start of the finish animation. Positive values impose a limit at 240 TPS; for example, 14400 ticks covers 60 seconds. |
@@ -38,8 +39,11 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 
 ### Knowing when it is finished
 
-**GD-Bot: Done!** appears only when the search tree has been exhausted. With a
-positive tick limit, this covers sequences within that limit. With **0**, branches
+**GD-Bot: Done!** appears when the selected strategy runs out of candidates.
+With **Death backtracking** enabled, it means its earlier-click alternatives
+were exhausted; it does not prove that all solutions were explored.
+With the option disabled, the exhaustive search tree has been exhausted. A
+positive tick limit restricts its sequences to that limit. With **0**, branches
 end at death or automatic finish detection instead of a configured tick count.
 The popup shows how many replays were exported, including zero if no solution
 was found.
@@ -98,6 +102,36 @@ to Silicate's UI, change its settings, or start playback automatically. Turn off
 Silicate's playback, recording and input assists while GD-Bot controls the level.
 
 ## Search behavior and limits
+
+### Death backtracking
+
+The default strategy starts with no clicks. After dying at tick D, it tries
+a one-tick jump state at D−1. If that attempt dies without getting past D,
+the trial click moves one tick earlier. Once a prefix survives past the old
+death tick, the next death starts another trial click while keeping the earlier
+successful clicks. If all positions for that click fail, it backtracks to the
+previous click. With independent P2 inputs, it tries P1, P2 and both players
+at each position before moving earlier.
+
+For example, showing the ticks before the fatal tick:
+
+```text
+0000000
+0000001
+0000010
+0000100
+00010000000
+00010000001
+00010000010
+```
+
+Here `0` means released and `1` means held for that tick. Adjacent `1` states
+hold the button continuously. This strategy prioritizes progress through a
+level and does not guarantee every solution: combinations that require several
+new clicks without first surviving farther can be missed. Turn off
+**Death backtracking** when you need exhaustive enumeration.
+
+### Exhaustive enumeration
 
 Each physics tick can hold or release jump. A change in state produces a press
 or release event; holding a button does not generate repeated clicks. With
@@ -194,6 +228,9 @@ Verification tests cover repeated finish signals before reset, a finish on the
 last input tick, mismatched and premature finishes, and duplicate completion signals.
 Automatic-end tests cover zero-limit searches for both players, exhaustion of
 finite terminal trees, and continued execution beyond the previous default limit.
+Death-backtracking tests reproduce the example sequence, preserve successful
+prefixes, backtrack exhausted child clicks, cycle P2 masks and solve a two-hazard
+toy level without changing the exhaustive-mode tests.
 
 The Windows build and core tests passed in
 [GitHub Actions](https://github.com/FrutilaPatata/GD-Bot-ALLTICKS/actions/runs/51096821808).

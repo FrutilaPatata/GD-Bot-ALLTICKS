@@ -13,6 +13,85 @@ void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+void checkDeathBacktracking() {
+    // The last processed input belongs to the fatal tick. Display only the
+    // preceding ticks, matching the user's example strings.
+    auto run = [](gdbot::Search& search, size_t ticks) {
+        std::string safe;
+        for (size_t i = 0; i < ticks; ++i) {
+            auto mask = search.next();
+            if (i + 1 < ticks) safe.push_back(char('0' + mask));
+        }
+        return safe;
+    };
+    gdbot::Search guided(0, false, true);
+    check(run(guided, 8) == "0000000", "guided baseline should not click");
+    check(guided.advance(), "did not try one tick before death");
+    check(run(guided, 8) == "0000001", "first rescue was not before the fatal tick");
+    check(guided.advance(), "did not move rescue earlier");
+    check(run(guided, 8) == "0000010", "rescue did not move one tick back");
+    check(guided.advance(), "did not move rescue earlier again");
+    check(run(guided, 8) == "0000100", "wrong third rescue");
+    check(guided.advance(), "could not reach successful prefix");
+    check(run(guided, 12) == "00010000000", "prefix was not preserved past the old death");
+    check(guided.advance(), "did not add a rescue for the later death");
+    check(run(guided, 12) == "00010000001", "new rescue replaced the earlier successful click");
+    check(guided.advance(), "did not move second rescue earlier");
+    check(run(guided, 12) == "00010000010", "wrong second-rescue backtrack");
+    guided.replay(); // Verification rewinds the cursor before exporting.
+    check(guided.advance(12), "completion could not advance after verification");
+    check(run(guided, 12) == "00010000100", "completion backtracking lost the prefix");
+
+    gdbot::Search parents(0, false, true);
+    run(parents, 4); check(parents.advance(), "missing first parent rescue");
+    run(parents, 6); check(parents.advance(), "missing child rescue");
+    run(parents, 6); check(parents.advance(), "child did not move earlier");
+    run(parents, 6); check(parents.advance(), "exhausted child did not backtrack its parent");
+    check(run(parents, 6) == "01000", "parent backtrack left stale child clicks");
+
+    gdbot::Search dual(0, true, true);
+    run(dual, 4); check(dual.advance(), "missing P1 rescue");
+    check(run(dual, 4) == "001", "P1 rescue mask incorrect");
+    check(dual.advance() && run(dual, 4) == "002", "P2 rescue was not tried");
+    check(dual.advance() && run(dual, 4) == "003", "combined rescue was not tried");
+    check(dual.advance() && run(dual, 4) == "010", "dual rescue did not move earlier");
+
+    gdbot::Search limited(4, false, true);
+    run(limited, 4);
+    check(limited.advanceAtLimit() && limited.path() == std::vector<uint8_t>({0, 0, 0, 1}),
+        "horizon failure skipped the last usable tick");
+    gdbot::Search immediate(0, false, true);
+    immediate.next();
+    check(!immediate.advance(), "first-tick death tried a negative tick");
+
+    gdbot::Search exhausted(0, false, true);
+    std::set<std::string> tried;
+    do {
+        check(tried.insert(run(exhausted, 4)).second, "guided search repeated a candidate");
+        check(tried.size() <= 4, "guided earlier-click positions failed to exhaust");
+    } while (exhausted.advance());
+    check(tried == std::set<std::string>({"000", "001", "010", "100"}),
+        "guided exhaustion missed a prior tick or tried the fatal tick");
+
+    // Deterministic toy level: click at 3 to survive tick 7, then at 10 to
+    // survive tick 11. This checks the complete guided search loop.
+    gdbot::Search level(0, false, true);
+    bool won = false;
+    size_t attempts = 0;
+    do {
+        check(++attempts < 100, "guided search did not terminate");
+        std::vector<uint8_t> inputs;
+        for (size_t tick = 0; tick < 13; ++tick) {
+            inputs.push_back(level.next());
+            if (tick == 7 && inputs[3] != 1) break;
+            if (tick == 11 && inputs[10] != 1) break;
+            if (tick == 12) won = true;
+        }
+        if (won) break;
+    } while (level.advance());
+    check(won && attempts == 6, "guided search did not keep the two successful clicks");
+}
+
 void checkVerificationFinish() {
     gdbot::Verification verification;
     std::vector<uint8_t> candidate{0, 1, 0, 0};
@@ -181,6 +260,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
 }
 
 int main() {
+    checkDeathBacktracking();
     checkVerificationFinish();
     checkAudioSpeed();
     checkUniqueInputs();
