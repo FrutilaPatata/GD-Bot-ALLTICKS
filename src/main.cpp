@@ -10,6 +10,7 @@
 #include "AudioSpeed.hpp"
 #include "Verification.hpp"
 #include "SearchPacing.hpp"
+#include "InputHistory.hpp"
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -24,6 +25,7 @@ struct Session {
     std::vector<uint8_t> inputs;
     gdbot::Verification verification;
     gdbot::SearchPacing pacing;
+    gdbot::InputHistory inputHistory;
     std::filesystem::path outputDirectory;
     std::filesystem::path differenceReport;
     gdbot::UniqueInputs uniqueInputs;
@@ -49,11 +51,14 @@ struct Session {
     bool audioFailed = false;
     bool hideLevel = false;
     bool resyncHeld = false;
+    bool historyTwoPlayers = false;
     std::array<uint8_t, 2> controlModes{};
 } session;
 gdbot::AudioSpeed<FMOD::ChannelGroup> searchAudio;
 Ref<CCLayerColor> hiddenScreen;
 Ref<CCLabelBMFont> hiddenStatus;
+Ref<CCLabelBMFont> hiddenHistoryCaption;
+Ref<CCLabelBMFont> hiddenHistory;
 
 bool searchPaused() {
     return session.owner && (session.pacing.paused() || session.owner->m_isPaused);
@@ -61,7 +66,21 @@ bool searchPaused() {
 
 void clearHiddenView() {
     hiddenStatus = nullptr;
+    hiddenHistoryCaption = nullptr;
+    hiddenHistory = nullptr;
     hiddenScreen = nullptr;
+}
+
+gdbot::InputMode diagnosticMode(PlayerObject* player) {
+    if (!player) return gdbot::InputMode::Unknown;
+    if (player->m_isDart) return gdbot::InputMode::Wave;
+    if (player->m_isShip) return gdbot::InputMode::Ship;
+    if (player->m_isRobot) return gdbot::InputMode::Robot;
+    if (player->m_isBall) return gdbot::InputMode::Ball;
+    if (player->m_isBird) return gdbot::InputMode::UFO;
+    if (player->m_isSpider) return gdbot::InputMode::Spider;
+    if (player->m_isSwing) return gdbot::InputMode::Swing;
+    return gdbot::InputMode::Cube;
 }
 
 void drawHiddenStatus() {
@@ -69,16 +88,40 @@ void drawHiddenStatus() {
     if (!hiddenScreen) {
         hiddenScreen = CCLayerColor::create({0, 0, 0, 255}, size.width, size.height);
         hiddenStatus = CCLabelBMFont::create("", "bigFont.fnt");
-        hiddenStatus->setScale(0.45f);
+        hiddenStatus->setAnchorPoint({0.5f, 1.f});
         hiddenStatus->setAlignment(kCCTextAlignmentCenter);
         hiddenScreen->addChild(hiddenStatus);
+        hiddenHistoryCaption = CCLabelBMFont::create(
+            "Last 30 ticks per trial | S=search V=verify | 0=released 1=held", "chatFont.fnt");
+        hiddenHistoryCaption->setAnchorPoint({0.f, 1.f});
+        hiddenHistoryCaption->setColor({160, 200, 255});
+        hiddenScreen->addChild(hiddenHistoryCaption);
+        hiddenHistory = CCLabelBMFont::create("", "chatFont.fnt");
+        hiddenHistory->setAnchorPoint({0.f, 0.f});
+        hiddenHistory->setAlignment(kCCTextAlignmentLeft);
+        hiddenScreen->addChild(hiddenHistory);
     }
     hiddenScreen->setContentSize(size);
-    hiddenStatus->setPosition({size.width / 2, size.height / 2});
+    auto width = std::max(1.f, size.width - 20.f);
+    auto fit = [width](CCLabelBMFont* label, float preferred) {
+        auto textWidth = label->getContentSize().width;
+        label->setScale(textWidth > 0.f ? std::min(preferred, width / textWidth) : preferred);
+    };
+    hiddenStatus->setPosition({size.width / 2, size.height - 8.f});
     auto speed = session.pacing.maximum() ? std::string("Maximum") : fmt::format("{}x", session.pacing.speed());
-    auto text = fmt::format("GD-Bot - Hidden search\nTarget speed: {}\nAttempt: {}  |  Input ticks: {}\nUnique exports: {}\nPress Esc to pause - Resume continues",
+    auto text = fmt::format("GD-Bot - Hidden search\nSpeed: {} | Attempt: {} | Ticks: {} | Exports: {}\nEsc: pause - Resume continues",
         speed, session.attempt, session.inputs.size(), session.exported);
     hiddenStatus->setString(text.c_str());
+    fit(hiddenStatus, 0.3f);
+    hiddenHistoryCaption->setPosition({10.f, size.height - 53.f});
+    fit(hiddenHistoryCaption, 0.7f);
+    // Keep the newest row at the bottom. As trials are appended, old rows
+    // move up and leave the visible area; the retained history is bounded.
+    auto rows = size_t(std::clamp(std::floor(std::max(0.f, size.height - 90.f) / (17.f * 0.7f)), 1.f, 30.f));
+    auto history = session.inputHistory.describe(rows, session.historyTwoPlayers);
+    hiddenHistory->setString(history.c_str());
+    hiddenHistory->setPosition({10.f, 10.f});
+    fit(hiddenHistory, 0.7f);
     hiddenScreen->visit();
 }
 
@@ -264,6 +307,9 @@ class $modify(BotCommands, GJBaseGameLayer) {
                 session.injecting = false;
                 session.held = mask;
                 session.resyncHeld = false;
+                if (session.hideLevel)
+                    session.inputHistory.record(session.attempt, session.verification.replaying(),
+                        session.inputs.size() - 1, mask, diagnosticMode(m_player1), diagnosticMode(m_player2));
             }
         }
         GJBaseGameLayer::processCommands(dt, halfTick, lastTick);
@@ -544,6 +590,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         session.owner = play;
         session.pacing.setSpeed(speed);
         session.hideLevel = Mod::get()->getSettingValue<bool>("hide-level");
+        session.historyTwoPlayers = Mod::get()->getSettingValue<bool>("two-players");
         session.levelName = play->m_level->m_levelName;
         session.savedTestMode = originalTestMode;
         session.speedhackAudio = Mod::get()->getSettingValue<bool>("speedhack-audio");

@@ -34,7 +34,7 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 | Setting | What it does |
 | --- | --- |
 | **Search speed** | Any non-negative multiplier, including fractions such as `0.5`. Default `10`; use `100` for a 100× target, or **`0` for maximum speed your PC can achieve**. |
-| **Hide level during search** | Show only search status instead of rendering the level. Independent of speed; disabled by default. Esc opens the normal pause menu. |
+| **Hide level during search** | Show search status and a scrolling input history instead of the level. Each trial shows its last 30 input ticks; up to 30 trials are retained. Independent of speed; disabled by default. Esc opens pause. |
 | **Death backtracking** | Enabled by default. Try a click one tick before death, move it backwards on failure, and keep prefixes that survive farther. After completion, increment the winning pattern; deaths return to backtracking. Disable it to use exhaustive enumeration. |
 | **Continuous Wave/Ship backtracking** | Off by default: grow Wave/Ship held intervals ending at the old fatal tick, retaining them as the attempt gets farther. Enable for persistent states, opposite-state probes and earlier-start sweeps. Available only with Death backtracking enabled; applies to the next search. |
 | **Speedhack audio** | Speeds up music and sounds with a fixed search multiplier. Maximum-speed mode leaves audio at its previous rate. Enabled by default. Pitch changes too; the previous audio rate is restored when paused or stopped. |
@@ -351,6 +351,26 @@ to run as fast as your PC can simulate. Enable **Hide level during search**
 to replace the level with a status screen showing attempts, input ticks and
 unique exports. These settings apply when starting a new search.
 
+With **Hide level during search** enabled, the black screen includes a scrolling
+list of recent trials. Each row shows its **last 30 issued input ticks**, using
+`0` for released and `1` for held. It also shows a run number (`#`), search
+attempt (`A`), phase (`S` = search, `V` = verification), zero-based tick (`t`),
+and each player's mode at that tick. Independent P2 inputs appear in a separate
+bit string. For example:
+
+```text
+#12 A12 S t239 P1/Cube:0000100001
+#13 A13 S t239 P1/Cube:0000100010
+#14 A14 S t239 P1/Cube:0000100100
+```
+
+The newest row stays at the bottom. Earlier rows move up and leave the visible
+area; the viewport shows as many rows as fit and retains at most 30 trials.
+The live row updates as ticks are issued. Attempt resets preserve earlier rows,
+including verification trials and unexpected resets with the same attempt
+number. A new search starts with fresh history. Recording and display are
+bounded so diagnostics do not accumulate an unlimited log.
+
 Search and verification run ordinary game updates with native **240 TPS**
 physics; replay timing stays at 240 TPS regardless of the speed setting.
 Work is split into bounded CPU batches so controls remain responsive.
@@ -432,6 +452,8 @@ held prefixes, and check mixed P1/P2 modes. Continuous-control tests
 reproduce persistent presses/releases with long prefixes, growing intervals, the variable-length
 slope example, portal boundaries, mixed P1/P2 modes, and tick limits. A deterministic
 challenge checks that held/released/held intervals can be combined to finish.
+Input-history tests cover the 30-tick ring, P1/P2 bit order, search/verification
+transitions, repeated-attempt resets, the 30-trial limit and visible-row selection.
 Robot tests match the requested timing/duration sequence with either Wave/Ship
 option state, retain landed jumps, reject airborne-only takeoff detection,
 respect portal boundaries, and exhaust finite duration searches.

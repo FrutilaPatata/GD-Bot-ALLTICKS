@@ -4,6 +4,7 @@
 #include "AudioSpeed.hpp"
 #include "Verification.hpp"
 #include "SearchPacing.hpp"
+#include "InputHistory.hpp"
 #include <iostream>
 #include <functional>
 #include <set>
@@ -12,6 +13,48 @@
 
 void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkInputHistory() {
+    using Mode = gdbot::InputMode;
+    gdbot::InputHistory history;
+    check(history.describe(30, false) == "Waiting for inputs...", "empty history missing placeholder");
+    for (size_t tick = 0; tick < 40; ++tick)
+        history.record(7, false, tick, uint8_t(tick % 4), Mode::Cube, Mode::Wave);
+    check(history.rows().size() == 1 && history.rows().back().count == 30,
+        "history should retain only the latest 30 ticks of one trial");
+    std::string p1, p2;
+    for (size_t tick = 10; tick < 40; ++tick) {
+        p1 += tick % 2 ? '1' : '0';
+        p2 += (tick / 2) % 2 ? '1' : '0';
+    }
+    check(history.rows().back().bits(0) == p1 && history.rows().back().bits(1) == p2,
+        "tick history wraparound changed chronology or player bits");
+    auto single = history.describe(1, false);
+    check(single.find("#1 A7 S t39 P1/Cube:" + p1) != std::string::npos &&
+        single.find("P2/") == std::string::npos, "single-player row metadata incorrect");
+    history.record(7, true, 0, 3, Mode::Robot, Mode::Wave);
+    history.record(7, true, 1, 0, Mode::Robot, Mode::Wave);
+    check(history.rows().size() == 2 && history.rows().back().bits(0) == "10" &&
+        history.rows().front().bits(0) == p1, "verification reset lost prior search history");
+    check(history.describe(1, true).find("#2 A7 V t1 P1/Robot:10 P2/Wave:10") != std::string::npos,
+        "verification phase or simultaneous inputs missing");
+    history.record(7, true, 0, 1, Mode::Robot, Mode::Wave);
+    check(history.rows().size() == 3 && history.rows().back().run == 3 &&
+        history.rows().back().bits(0) == "1", "same-attempt reset was merged into the previous trial");
+    for (uint64_t attempt = 8; attempt < 48; ++attempt)
+        history.record(attempt, false, 0, uint8_t(attempt % 4), Mode::Robot, Mode::Wave);
+    check(history.rows().size() == 30 && history.rows().front().attempt == 18 &&
+        history.rows().back().attempt == 47, "history row limit did not remove the oldest trials");
+    auto visible = history.describe(2, true);
+    check(visible.find("#42 A46") != std::string::npos && visible.find("#43 A47") != std::string::npos &&
+        visible.find("#41") == std::string::npos && std::count(visible.begin(), visible.end(), '\n') == 1,
+        "visible history did not select the newest rows in order");
+    history = gdbot::InputHistory{};
+    check(history.rows().empty(), "new search did not clear old history");
+    history.record(1, false, 0, 0, Mode::Cube);
+    check(history.rows().back().run == 1 && history.rows().back().bits(0) == "0",
+        "new session kept old run numbers or omitted released inputs");
 }
 
 void checkSearchPacing() {
@@ -678,6 +721,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
 }
 
 int main() {
+    checkInputHistory();
     checkSearchPacing();
     checkDeathBacktracking();
     checkCubeParentSweep();

@@ -1,3 +1,11 @@
+# v0.1.13
+
+- Added scrolling input diagnostics to the hidden black screen.
+- Show each trial's last 30 issued input ticks, run/attempt numbers, phase, tick and player modes.
+- Include separate P1/P2 strings for independent two-player input.
+- Keep up to 30 recent trials across resets and verification; new rows push older rows out of view.
+- Bound recording and rendering and add history wraparound, phase/reset and retention tests.
+
 # v0.1.12
 
 - Basic Death backtracking now grows held intervals in Wave/Ship even when Continuous Wave/Ship backtracking is off.

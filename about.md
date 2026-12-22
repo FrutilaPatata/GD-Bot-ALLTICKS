@@ -9,7 +9,8 @@ as an SLC v3 replay. Includes optional file-based integration with
 1. Open GD-Bot's settings in Geode, or press **GD-Bot Settings** in a level's pause menu.
    Set **Search speed** to `100` for a 100× target, any other multiplier
    (including fractions), or **`0` for maximum PC speed**. The default is `10`.
-   Enable **Hide level during search** to show only search status.
+   Enable **Hide level during search** for a black status screen with scrolling
+   input history: the last 30 issued ticks per trial, up to 30 retained trials.
 2. Leave **Maximum ticks per attempt** at **0** to detect the finish automatically
    on any level, without setting its length. Positive values add an optional tick limit.
 3. Set **Maximum attempts** to `0` for unlimited search attempts.
@@ -35,6 +36,16 @@ as an SLC v3 replay. Includes optional file-based integration with
    Press the separate **Stop GD-Bot** button in pause to stop early. It stays
    paused, cancels pending bot restarts and never starts a new search.
 8. After stopping or finishing, open Silicate's replay menu to load an export.
+
+## Input diagnostics
+
+On the black screen, recent trials scroll upward with the newest at the bottom.
+Each row shows its run number (`#`), attempt (`A`), search (`S`) or verification
+(`V`), zero-based tick (`t`), player mode and last 30 input ticks.
+`0` means released; `1` means held. Independent P2 inputs have their own string.
+Old rows leave the visible area as new trials arrive. Up to 30 trials are kept;
+the number visible depends on screen size. Resets and verification preserve
+previous rows; starting a new search clears them.
 
 ## Results
 
