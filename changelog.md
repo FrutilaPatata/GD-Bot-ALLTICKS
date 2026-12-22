@@ -1,3 +1,10 @@
+# v0.1.2
+
+- Export only unique gameplay input event sequences within each search.
+- Skip duplicates even when their trailing idle or held time differs.
+- Write a report identifying the first differing tick, player or input action.
+- Show unique export and skipped duplicate counts on completion.
+
 # v0.1.1
 
 - Added a target 10× visual speed during searches and verification runs.

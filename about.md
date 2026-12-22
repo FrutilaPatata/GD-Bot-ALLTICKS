@@ -32,6 +32,13 @@ files go directly to its persistent `replays` folder. Otherwise, each search
 uses a separate folder inside GD-Bot's save directory. Open the save directory
 from GD-Bot's Geode page, or check the log for the full export path.
 
+Each export must differ by at least one recorded input event from every earlier
+export in the same search. Extra unchanged tail ticks do not count as a new
+input. Duplicates are skipped; new solutions are still repeated for verification.
+Open `reports` in GD-Bot's save directory for a text report showing the first
+different event between consecutive exports (tick, player and press/release).
+Starting a new search resets the duplicate history.
+
 This is an independent companion mod. It uses SLC files and Geode's public
 mod directory API; it does not control Silicate's UI or change its settings.
 

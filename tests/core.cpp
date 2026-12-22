@@ -1,5 +1,6 @@
 #include "Search.hpp"
 #include "Replay.hpp"
+#include "InputTrace.hpp"
 #include <iostream>
 #include <functional>
 #include <set>
@@ -8,6 +9,36 @@
 
 void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkUniqueInputs() {
+    auto trace = [](std::initializer_list<uint8_t> masks) {
+        return gdbot::inputTrace(std::span<uint8_t const>(masks.begin(), masks.size()));
+    };
+    auto first = trace({0, 1, 1, 0});
+    check(first == gdbot::InputTrace{{1, 1, true}, {3, 1, false}}, "incorrect gameplay events");
+    gdbot::UniqueInputs unique;
+    unique.remember(first);
+    check(unique.contains(trace({0, 1, 1, 0, 0, 0})), "idle tail counted as a different input");
+    check(!unique.contains(trace({0, 0, 1, 0})), "shifted click was discarded");
+    check(!unique.contains(trace({0, 2, 2, 0})), "different player was discarded");
+    check(!unique.contains(trace({0, 1, 1})), "missing release was discarded");
+    auto held = trace({0, 1, 1});
+    unique.remember(held);
+    check(unique.contains(first), "only compared with previous export");
+    check(unique.contains(trace({0, 1, 1, 1, 1})), "held tail counted as a new input");
+    check(trace({}) == trace({0, 0, 0}), "empty input streams should match");
+    check(trace({3, 0}) == gdbot::InputTrace{{0, 1, true}, {0, 2, true}, {1, 1, false}, {1, 2, false}},
+        "simultaneous events lost their players or order");
+
+    std::ostringstream report;
+    gdbot::describeDifference(report, "Level #2.slc", trace({0, 0, 1, 0}), "Level #1.slc", first);
+    check(report.str().find("First different event: 1\nPrevious: tick 1, P1, press\nCurrent: tick 2, P1, press") != std::string::npos,
+        "report did not identify shifted input");
+    std::ostringstream removed;
+    gdbot::describeDifference(removed, "Level #3.slc", held, "Level #1.slc", first);
+    check(removed.str().find("First different event: 2\nPrevious: tick 3, P1, release\nCurrent: no input") != std::string::npos,
+        "report did not identify missing input");
 }
 
 // A small deterministic game with deaths, early completions and horizon exits.
@@ -60,6 +91,7 @@ void checkAllSolutions(bool twoPlayers) {
 }
 
 int main() {
+    checkUniqueInputs();
     checkAllSolutions(false);
     checkAllSolutions(true);
     for (bool twoPlayers : {false, true}) {

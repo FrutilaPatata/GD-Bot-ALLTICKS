@@ -4,9 +4,11 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include "Search.hpp"
 #include "Replay.hpp"
+#include "InputTrace.hpp"
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <sstream>
 
 using namespace geode::prelude;
 
@@ -17,8 +19,12 @@ struct Session {
     std::vector<uint8_t> inputs;
     std::vector<uint8_t> solution;
     std::filesystem::path outputDirectory;
+    std::filesystem::path differenceReport;
+    gdbot::UniqueInputs uniqueInputs;
+    std::string previousReplayName;
     std::string levelName;
     uint64_t exported = 0;
+    uint64_t duplicatesSkipped = 0;
     uint64_t nextReplayNumber = 1;
     uint64_t attempt = 1;
     uint64_t maxAttempts = 0;
@@ -110,7 +116,9 @@ class $modify(BotPlayLayer, PlayLayer) {
                 stop("GD-Bot: Done!");
                 auto message = fmt::format(
                     "All input sequences within the configured tick limit have been checked. "
-                    "{} replay(s) exported.", session.exported);
+                    "{} unique replay(s) exported. {} duplicate(s) skipped.", session.exported, session.duplicatesSkipped);
+                if (session.exported != 0)
+                    message += " Input differences are in GD-Bot's save folder (reports).";
                 if (session.silicateExport)
                     message += " Open Silicate's replay menu to load them.";
                 FLAlertLayer::create("GD-Bot: Done!", message, "OK")->show();
@@ -176,6 +184,13 @@ class $modify(BotPlayLayer, PlayLayer) {
         if (session.failed || session.pendingReset) return;
         if (!session.verifying) {
             session.solution = session.inputs;
+            if (session.uniqueInputs.contains(gdbot::inputTrace(session.inputs))) {
+                ++session.duplicatesSkipped;
+                session.completed = true;
+                session.pendingReset = true;
+                log::info("Skipping duplicate input sequence ({} skipped)", session.duplicatesSkipped);
+                return;
+            }
             session.verifying = true;
             session.pendingReset = true;
             Notification::create("GD-Bot: verifying solution...", NotificationIcon::Info)->show();
@@ -186,11 +201,32 @@ class $modify(BotPlayLayer, PlayLayer) {
             return;
         }
         try {
+            auto trace = gdbot::inputTrace(session.inputs);
+            std::ostringstream difference;
             auto path = gdbot::saveNextReplay(session.outputDirectory, session.levelName,
                 session.nextReplayNumber, session.inputs);
+            auto filenameBytes = path.filename().u8string();
+            std::string filename(filenameBytes.begin(), filenameBytes.end());
+            gdbot::describeDifference(difference, filename, trace,
+                session.previousReplayName, session.uniqueInputs.previous());
             ++session.exported;
+            session.uniqueInputs.remember(std::move(trace));
+            session.previousReplayName = filename;
             log::info("SLC replay saved to {}", path.string());
-            Notification::create(fmt::format("GD-Bot: {} exported, searching for more...", session.exported), NotificationIcon::Info)->show();
+            log::info("{}", difference.str());
+            try {
+                std::filesystem::create_directories(session.differenceReport.parent_path());
+                std::ofstream report;
+                report.exceptions(std::ios::failbit | std::ios::badbit);
+                report.open(session.differenceReport, std::ios::app | std::ios::binary);
+                report << difference.str();
+                report.close();
+            } catch (std::exception const& error) {
+                log::error("Could not write difference report: {}", error.what());
+                stop("GD-Bot: report failed; exported replay was kept");
+                return;
+            }
+            Notification::create(fmt::format("GD-Bot: {} unique exports, searching for more...", session.exported), NotificationIcon::Info)->show();
             session.completed = true;
             session.pendingReset = true;
         } catch (std::exception const& error) {
@@ -255,6 +291,8 @@ class $modify(BotPauseLayer, PauseLayer) {
             std::chrono::system_clock::now().time_since_epoch()).count();
         session.outputDirectory = std::filesystem::path(Mod::get()->getSaveDir().string()) /
             "replays" / fmt::format("level-{}-{}", play->m_level->m_levelID.value(), stamp);
+        session.differenceReport = std::filesystem::path(Mod::get()->getSaveDir().string()) /
+            "reports" / fmt::format("level-{}-{}-differences.txt", play->m_level->m_levelID.value(), stamp);
         if (Mod::get()->getSettingValue<bool>("silicate-export")) {
             if (auto silicate = Loader::get()->getLoadedMod("peony.silicate")) {
                 // Use Geode's public mod directory API; Silicate 1.1.5 stores
@@ -266,6 +304,7 @@ class $modify(BotPauseLayer, PauseLayer) {
             }
         }
         log::info("Replay export directory: {}", session.outputDirectory.string());
+        log::info("Input difference report: {}", session.differenceReport.string());
         session.active = true;
         play->m_isTestMode = true;
         // A full restart ensures no start-position/checkpoint state is reused.

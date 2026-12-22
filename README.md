@@ -58,6 +58,25 @@ Otherwise, each search gets its own `replays/level-ID-TIMESTAMP/` folder inside
 GD-Bot's save directory. Open that directory from GD-Bot's mod page in Geode.
 The log also shows the export directory and each saved file's full path.
 
+### Unique input sequences
+
+Within a search, every exported replay must differ from all earlier exports
+by at least one recorded input event: its tick, player, press/release state,
+or the presence of an extra event. Exact event lists are compared, so duplicate
+detection does not rely on hashes. Extra idle ticks or holding the same state
+longer at the end do not count as new inputs. The automatic cleanup release
+added by the exporter is excluded from this comparison.
+
+Duplicates are skipped before verification and do not receive another filename.
+New solutions are still replayed once for verification. The deduplication history
+belongs to the current search; starting a new search creates a new history.
+
+GD-Bot writes `reports/level-ID-TIMESTAMP-differences.txt` in its own save
+directory, even when exporting to Silicate. For each replay after the baseline,
+the report names the previous export and identifies their first differing event,
+including the old and new tick, player and action. The log includes the same
+comparison. The completion popup reports unique exports and skipped duplicates.
+
 ## Silicate integration
 
 Silicate is an optional dependency. Install and enable it alongside GD-Bot,
@@ -140,6 +159,8 @@ collection of all winning paths against an independent traversal, early
 completion and verification rewinds, and pruning of dead prefixes. SLC round
 trips cover tick 0, simultaneous P1/P2 inputs and final button releases.
 File tests check exports and numbering without replacing existing replays.
+Input comparison tests cover idle and held tails, changed ticks and players,
+missing releases, simultaneous events, nonconsecutive duplicates and difference reports.
 
 The Windows build and core tests passed in
 [GitHub Actions](https://github.com/FrutilaPatata/GD-Bot-ALLTICKS/actions/runs/51096821808).
