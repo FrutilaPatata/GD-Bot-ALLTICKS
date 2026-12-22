@@ -1,6 +1,6 @@
 # GD-Bot
 
-Mod experimental para **Geometry Dash 2.2081 / Geode 6.1.0, Windows de 64 bits**
+Mod experimental para **Geometry Dash 2.2091 / Geode 6.1.0, Windows de 64 bits**
 (tambien como destino para el juego ejecutado con Proton en Linux).
 Busca secuencias de clics de salto en niveles clasicos y exporta una solucion
 en **SLC v3**, el formato publicado por [Silicate Bot](https://github.com/silicate-bot/slc).
