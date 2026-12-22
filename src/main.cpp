@@ -49,11 +49,20 @@ void releaseButtons() {
     session.held = 0;
 }
 
-void stop(std::string const& message) {
+void cancelDelayedRestart() {
+    if (!session.owner) return;
+    auto resetSelector = static_cast<void (CCObject::*)()>(&PlayLayer::delayedResetLevel);
+    session.owner->unschedule(reinterpret_cast<cocos2d::SEL_SCHEDULE>(resetSelector));
+}
+
+void stop(std::string const& message, bool resetAttempt = true) {
     session.active = false;
     releaseButtons();
-    session.pendingReset = true;
+    session.pendingReset = resetAttempt;
     session.failed = false;
+    session.completed = false;
+    session.verifying = false;
+    if (!resetAttempt) cancelDelayedRestart();
     log::info("GD-Bot: {}", message);
     Notification::create(fmt::format("{} ({} exported)", message, session.exported), NotificationIcon::Info, 6.f)->show();
 }
@@ -170,8 +179,7 @@ class $modify(BotPlayLayer, PlayLayer) {
             // handling. Cancel the game's delayed death restart as well.
             // Windows represents PlayLayer member pointers using multiple
             // inheritance. Convert to the scheduler's CCObject owner first.
-            auto resetSelector = static_cast<void (CCObject::*)()>(&PlayLayer::delayedResetLevel);
-            unschedule(reinterpret_cast<cocos2d::SEL_SCHEDULE>(resetSelector));
+            cancelDelayedRestart();
             resetLevel();
         }
     }
@@ -254,34 +262,56 @@ class $modify(BotPlayLayer, PlayLayer) {
 class $modify(BotPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
+        addBotControls();
+    }
+
+    void addBotControls() {
+        if (auto previous = getChildByID("gd-bot-menu")) previous->removeFromParent();
         auto menu = CCMenu::create();
         menu->setPosition({0, 0});
         menu->setID("gd-bot-menu");
-        auto label = ButtonSprite::create(session.active ? "Stop GD-Bot" : "Start GD-Bot");
-        auto button = CCMenuItemSpriteExtra::create(label, this, menu_selector(BotPauseLayer::onBot));
         auto size = CCDirector::sharedDirector()->getWinSize();
-        button->setPosition({size.width / 2, 28});
-        button->setScale(0.65f);
-        menu->addChild(button);
+        auto startLabel = ButtonSprite::create("Start GD-Bot");
+        startLabel->setOpacity(session.active ? 110 : 255);
+        auto start = CCMenuItemSpriteExtra::create(startLabel, this, menu_selector(BotPauseLayer::onStartBot));
+        start->setID("start-search");
+        start->setPosition({size.width / 2 - 75.f, 28});
+        start->setScale(0.55f);
+        start->setEnabled(!session.active);
+        menu->addChild(start);
+        auto stopLabel = ButtonSprite::create("Stop GD-Bot");
+        stopLabel->setOpacity(session.active ? 255 : 110);
+        auto stopButton = CCMenuItemSpriteExtra::create(stopLabel, this, menu_selector(BotPauseLayer::onStopBot));
+        stopButton->setID("stop-search");
+        stopButton->setPosition({size.width / 2 + 75.f, 28});
+        stopButton->setScale(0.55f);
+        stopButton->setEnabled(session.active);
+        menu->addChild(stopButton);
         addChild(menu, 100);
     }
 
-    void onBot(CCObject*) {
+    void onStopBot(CCObject*) {
+        if (session.owner == PlayLayer::get() && session.active)
+            stop("GD-Bot stopped", false);
+        // Stay paused. The Stop control always keeps its Stop callback, even
+        // if it receives another click after the session became inactive.
+        addBotControls();
+    }
+
+    void onStartBot(CCObject*) {
+        if (session.active) return;
         auto play = PlayLayer::get();
         if (!play) return;
-        if (session.active) {
-            stop("GD-Bot stopped");
-            onResume(nullptr);
-            return;
-        }
         if (play->m_isPlatformer || play->m_isPracticeMode || play->m_startPosObject) {
             FLAlertLayer::create("GD-Bot", "Use a classic level in normal mode without a Start Pos.", "OK")->show();
             return;
         }
+        bool originalTestMode = session.owner == play && session.restoreTestMode
+            ? session.savedTestMode : play->m_isTestMode;
         session = Session{};
         session.owner = play;
         session.levelName = play->m_level->m_levelName;
-        session.savedTestMode = play->m_isTestMode;
+        session.savedTestMode = originalTestMode;
         session.restoreTestMode = true;
         session.search = std::make_unique<gdbot::Search>(
             Mod::get()->getSettingValue<int64_t>("max-ticks"),

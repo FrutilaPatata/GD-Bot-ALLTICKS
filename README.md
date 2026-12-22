@@ -19,7 +19,9 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 6. Let the bot search at **10× visual speed**. It restarts after deaths, repeats each successful sequence
    to verify it, exports that solution, and continues looking for more.
 7. To stop early, open the pause menu and press **Stop GD-Bot**. Exported files
-   are kept, but the search position is not saved for resuming later.
+   are kept and the pause menu stays open. **Start GD-Bot** and **Stop GD-Bot**
+   are separate controls: Stop never starts another search or resets the attempt.
+   The search position is not saved for resuming later.
 8. After stopping or finishing, open Silicate's replay menu and load the exported
    `.slc` you want to play. If Silicate is not installed, use the export folder
    described below to find the files.
@@ -116,8 +118,11 @@ Pause menus, other levels, and normal play keep their usual update rate. The
 extra updates stop as soon as the search stops or the level is paused.
 
 The mod uses test mode during a search, suppresses normal completion saving,
-and blocks manual button inputs. Stopping resets the attempt and restores the
-previous test-mode state.
+and blocks manual button inputs. Manual Stop releases the buttons, cancels a
+pending bot restart and immediately disables 10× acceleration. The current
+assisted attempt remains in test mode until the next level reset, which
+restores the previous test-mode state. Starting another search requires
+pressing the separate **Start GD-Bot** button.
 
 The current implementation requires **1/240-second steps**, without half ticks,
 TPS bypass, or other mods that change physics or inputs. It stops if a different

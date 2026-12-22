@@ -17,7 +17,8 @@ as an SLC v3 replay. Includes optional file-based integration with
    and press **Start GD-Bot**.
 7. The search runs at **10× visual speed**, while inputs and exported replays
    remain at **240 TPS**. The bot verifies and exports each solution, then keeps searching.
-   Press **Stop GD-Bot** in pause to stop early.
+   Press the separate **Stop GD-Bot** button in pause to stop early. It stays
+   paused, cancels pending bot restarts and never starts a new search.
 8. After stopping or finishing, open Silicate's replay menu to load an export.
 
 ## Results

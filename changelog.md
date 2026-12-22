@@ -1,3 +1,9 @@
+# v0.1.3
+
+- Replaced the Start/Stop toggle with separate controls and fixed callbacks.
+- Stop now stays paused and cancels pending bot restarts without resetting.
+- Preserve the original test-mode state when starting again after a manual stop.
+
 # v0.1.2
 
 - Export only unique gameplay input event sequences within each search.
