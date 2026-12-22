@@ -16,7 +16,7 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
    input assists before starting a search.
 5. Enter a **classic level in normal mode**, without a Start Pos. Open the pause
    menu and press **Start GD-Bot**.
-6. Let the bot search. It restarts after deaths, repeats each successful sequence
+6. Let the bot search at **10× visual speed**. It restarts after deaths, repeats each successful sequence
    to verify it, exports that solution, and continues looking for more.
 7. To stop early, open the pause menu and press **Stop GD-Bot**. Exported files
    are kept, but the search position is not saved for resuming later.
@@ -84,7 +84,17 @@ solution. Resets happen after the physics batch, outside collision handling.
 
 There are **2^N** possible sequences of N ticks, or **4^N** with independent
 inputs for two players. Exhaustive searches can take extremely long and produce
-many files. There is no acceleration or checkpoint-based search.
+many files. There is no checkpoint-based search.
+
+### 10× search speed
+
+During an active search and its verification runs, GD-Bot advances ten ordinary
+game updates per rendered frame. Each update keeps its original delta, and
+physics inputs and SLC exports remain at **240 TPS**. The level is displayed
+at a target **10× speed**; actual throughput depends on your hardware and other
+mods. Music is not accelerated and may fall out of sync during the search.
+Pause menus, other levels, and normal play keep their usual update rate. The
+extra updates stop as soon as the search stops or the level is paused.
 
 The mod uses test mode during a search, suppresses normal completion saving,
 and blocks manual button inputs. Stopping resets the attempt and restores the

@@ -54,6 +54,20 @@ void stop(std::string const& message) {
 }
 
 class $modify(BotCommands, GJBaseGameLayer) {
+    void update(float dt) {
+        auto searching = [this] {
+            return session.active && static_cast<GJBaseGameLayer*>(this) == session.owner
+                && !session.owner->m_isPaused;
+        };
+        auto passes = searching() ? 10u : 1u;
+        for (unsigned pass = 0; pass < passes; ++pass) {
+            if (pass != 0 && !searching()) break;
+            // Advance more ordinary frames instead of multiplying dt. The
+            // game's physics subdivision and exported 240 TPS stay unchanged.
+            GJBaseGameLayer::update(dt);
+        }
+    }
+
     void handleButton(bool down, int button, bool player1) {
         if (session.active && static_cast<GJBaseGameLayer*>(this) == session.owner && !session.injecting) return;
         GJBaseGameLayer::handleButton(down, button, player1);

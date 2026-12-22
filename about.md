@@ -15,7 +15,8 @@ as an SLC v3 replay. Includes optional file-based integration with
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
    and press **Start GD-Bot**.
-7. The bot verifies and exports each solution, then keeps searching.
+7. The search runs at **10× visual speed**, while inputs and exported replays
+   remain at **240 TPS**. The bot verifies and exports each solution, then keeps searching.
    Press **Stop GD-Bot** in pause to stop early.
 8. After stopping or finishing, open Silicate's replay menu to load an export.
 
@@ -37,3 +38,7 @@ mod directory API; it does not control Silicate's UI or change its settings.
 Exhaustive searches can take extremely long. Stopping preserves exports but
 does not save the search position. Platformer, practice mode and Start Pos
 are unsupported. In-game behavior still needs validation.
+
+10× speed applies only while searching and verifying. Actual speed depends on
+hardware performance. Music stays at its normal speed; pause menus and normal
+play use their usual update rate.
