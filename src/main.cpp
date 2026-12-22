@@ -33,6 +33,7 @@ struct Session {
     uint64_t maxAttempts = 0;
     uint8_t held = 0;
     bool active = false;
+    bool resetting = false;
     bool injecting = false;
     bool pendingReset = false;
     bool failed = false;
@@ -81,6 +82,15 @@ void cancelDelayedRestart() {
     session.owner->unschedule(reinterpret_cast<cocos2d::SEL_SCHEDULE>(resetSelector));
 }
 
+void restartAttempt() {
+    if (!session.owner) return;
+    auto owner = session.owner;
+    bool previous = session.resetting;
+    session.resetting = true;
+    owner->fullReset();
+    if (session.owner == owner) session.resetting = previous;
+}
+
 void stop(std::string const& message, bool resetAttempt = true) {
     session.active = false;
     restoreSearchAudio();
@@ -99,7 +109,7 @@ class $modify(BotCommands, GJBaseGameLayer) {
     void update(float dt) {
         auto searching = [this] {
             return session.active && static_cast<GJBaseGameLayer*>(this) == session.owner
-                && !session.owner->m_isPaused;
+                && !session.resetting && !session.owner->m_isPaused;
         };
         bool ours = static_cast<GJBaseGameLayer*>(this) == session.owner;
         if (ours) syncSearchAudio(searching());
@@ -111,12 +121,12 @@ class $modify(BotCommands, GJBaseGameLayer) {
             GJBaseGameLayer::update(dt);
             // A finish may occur inside a physics tick. Complete that entire
             // update before restarting; postUpdate is still inside the batch.
-            if (session.owner == static_cast<GJBaseGameLayer*>(this) && session.pendingReset) {
+            if (session.owner == static_cast<GJBaseGameLayer*>(this) && !session.resetting && session.pendingReset) {
                 cancelDelayedRestart();
-                session.owner->fullReset();
+                restartAttempt();
             }
         }
-        if (ours && !searching()) restoreSearchAudio();
+        if (ours) syncSearchAudio(searching());
     }
 
     void handleButton(bool down, int button, bool player1) {
@@ -125,7 +135,7 @@ class $modify(BotCommands, GJBaseGameLayer) {
     }
 
     void processCommands(float dt, bool halfTick, bool lastTick) {
-        if (session.active && static_cast<GJBaseGameLayer*>(this) == session.owner && !session.pendingReset && !session.failed) {
+        if (session.active && static_cast<GJBaseGameLayer*>(this) == session.owner && !session.resetting && !session.pendingReset && !session.failed) {
             // Fixed TPS is part of the exported replay contract. Reject other
             // timing instead of silently writing a replay with incorrect frames.
             if (halfTick || !std::isfinite(dt) || std::abs(dt - 1.f / 240.f) > 0.00001f) {
@@ -194,7 +204,10 @@ class $modify(BotPlayLayer, PlayLayer) {
             m_replayRandSeed = 0;
             m_recordSeed = 0;
         }
+        bool previousResetting = session.resetting;
+        if (ours) session.resetting = true;
         PlayLayer::resetLevel();
+        if (ours) session.resetting = previousResetting;
         if (ours && session.active) {
             m_isTestMode = true;
             // Match the SLC metadata seed on every replayed prefix.
@@ -409,7 +422,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         session.active = true;
         play->m_isTestMode = true;
         // A full restart ensures no start-position/checkpoint state is reused.
-        play->fullReset();
+        restartAttempt();
         onResume(nullptr);
         Notification::create("GD-Bot: searching...", NotificationIcon::Info)->show();
     }

@@ -4,6 +4,7 @@
 - Verify candidates only after resetting and replaying them to the finish again.
 - Ignore delayed level-complete callbacks during search and verification.
 - Restart between complete physics updates instead of inside postUpdate.
+- Keep reset warm-up updates outside recording, acceleration and nested restarts.
 - Seed the initial reset tick consistently and log verification timing failures.
 
 # v0.1.3
