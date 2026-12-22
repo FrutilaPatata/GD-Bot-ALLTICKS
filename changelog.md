@@ -1,3 +1,9 @@
+# v0.1.11
+
+- Added GD-Bot Settings to the pause menu, opening the mod's native Geode settings.
+- Keep the level paused and the current search intact while editing settings.
+- Document how to enable Continuous Wave/Ship backtracking and apply settings to a new search.
+
 # v0.1.10
 
 - Added Continuous Wave/Ship backtracking, off by default and enabled only with Death backtracking.

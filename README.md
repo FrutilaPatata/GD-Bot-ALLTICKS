@@ -13,7 +13,7 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 
 1. Download `fp.gd-bot.geode` from the [releases page](https://github.com/FrutilaPatata/GD-Bot-ALLTICKS/releases).
 2. Place it in `Geometry Dash/geode/mods/` and restart Geometry Dash.
-3. Open **Geode → GD-Bot → Settings** and configure the options below.
+3. Open **Geode → GD-Bot → Settings**, or press **GD-Bot Settings** in a level's pause menu, and configure the options below.
 4. Use **240 TPS**. If Silicate is loaded, turn off its playback, recording and
    input assists before starting a search.
 5. Enter a **classic level in normal mode**, without a Start Pos. Open the pause
@@ -42,6 +42,19 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 | **Maximum ticks per attempt** | **0 = automatic finish detection, with no tick limit** (the default). An attempt runs until death or the start of the finish animation. Positive values impose a limit at 240 TPS; for example, 14400 ticks covers 60 seconds. |
 | **Maximum attempts** | Limits search attempts. **0 means unlimited** and is the default. Verification runs do not count as new search attempts. |
 | **Independent player 2 inputs** | Explores both players' jump inputs independently. Enable it for classic two-player levels. |
+
+### Enabling continuous Wave/Ship backtracking
+
+Open the pause menu and press **GD-Bot Settings**. Enable **Death backtracking**,
+then enable **Continuous Wave/Ship backtracking** and save the settings. The
+second toggle is disabled while Death backtracking is off. Leave it off for
+short one-tick click trials.
+
+The pause-menu button opens the same Geode settings used by the mod page.
+Opening or closing settings keeps the level paused and preserves the search.
+Search settings apply to the next **Start GD-Bot**; for an already running search,
+use **Stop GD-Bot**, then **Start GD-Bot** to use the new values. **Resume**
+continues the existing search with its original configuration.
 
 ### Knowing when it is finished
 

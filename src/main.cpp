@@ -1,4 +1,5 @@
 #include <Geode/Geode.hpp>
+#include <Geode/ui/GeodeUI.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
@@ -497,7 +498,17 @@ class $modify(BotPauseLayer, PauseLayer) {
         stopButton->setScale(0.55f);
         stopButton->setEnabled(session.active);
         menu->addChild(stopButton);
+        auto settingsButton = CCMenuItemSpriteExtra::create(ButtonSprite::create("GD-Bot Settings"),
+            this, menu_selector(BotPauseLayer::onBotSettings));
+        settingsButton->setID("open-settings");
+        settingsButton->setPosition({size.width / 2, 65.f});
+        settingsButton->setScale(0.5f);
+        menu->addChild(settingsButton);
         addChild(menu, 100);
+    }
+
+    void onBotSettings(CCObject*) {
+        geode::openSettingsPopup(Mod::get());
     }
 
     void onStopBot(CCObject*) {

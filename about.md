@@ -6,7 +6,7 @@ as an SLC v3 replay. Includes optional file-based integration with
 
 ## How to use
 
-1. Open GD-Bot's settings in Geode.
+1. Open GD-Bot's settings in Geode, or press **GD-Bot Settings** in a level's pause menu.
    Set **Search speed** to `100` for a 100× target, any other multiplier
    (including fractions), or **`0` for maximum PC speed**. The default is `10`.
    Enable **Hide level during search** to show only search status.
@@ -19,7 +19,9 @@ as an SLC v3 replay. Includes optional file-based integration with
    **Death backtracking** is the default strategy and uses short click trials.
    Optionally enable **Continuous Wave/Ship backtracking** for persistent holds,
    releases and opposite-state probes; it requires Death backtracking and is off
-   by default. Settings apply to the next search. Turn off Death backtracking
+   by default. Enable Death backtracking first, then the continuous toggle,
+   and save. Settings apply to the next Start; if already searching, Stop then
+   Start to use changed values. Resume keeps the existing configuration. Turn off Death backtracking
    for exhaustive enumeration.
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
