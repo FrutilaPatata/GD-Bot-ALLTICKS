@@ -1,3 +1,10 @@
+# v0.1.15
+
+- Suppress routine start, verification and export-progress notices during hidden searches.
+- Track one current bot progress notice and cancel it when replacing it, stopping or changing levels.
+- Immediately hide cancelled notices while allowing Geode to drain its queue normally.
+- Clear the verification notice after matching a candidate; preserve normal verification and error notices.
+
 # v0.1.14
 
 - Added Random inputs, enabled by default, to sample jump states instead of incrementing patterns.

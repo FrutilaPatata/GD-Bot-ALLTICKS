@@ -399,6 +399,12 @@ bit string. For example:
 #14 A14 S t239 P1/Cube:0000100100
 ```
 
+Hidden searches use the status screen and history for progress. Start,
+verification and export-progress toasts are suppressed, and the bot cancels
+its previous progress notice when starting a search, stopping or leaving a
+level. Visible searches keep one current progress notice to prevent stale
+messages from accumulating across attempts. Verification still runs normally.
+
 The newest row stays at the bottom. Earlier rows move up and leave the visible
 area; the viewport shows as many rows as fit and retains at most 30 trials.
 The live row updates as ticks are issued. Attempt resets preserve earlier rows,

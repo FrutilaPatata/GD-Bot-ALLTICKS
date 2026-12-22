@@ -1,5 +1,6 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/GeodeUI.hpp>
+#include <Geode/ui/Notification.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
@@ -60,6 +61,22 @@ Ref<CCLayerColor> hiddenScreen;
 Ref<CCLabelBMFont> hiddenStatus;
 Ref<CCLabelBMFont> hiddenHistoryCaption;
 Ref<CCLabelBMFont> hiddenHistory;
+Ref<Notification> progressNotice;
+
+void clearProgressNotice() {
+    if (!progressNotice) return;
+    // Hide immediately, then cancel through Geode so its queue stays valid.
+    progressNotice->setVisible(false);
+    progressNotice->cancel();
+    progressNotice = nullptr;
+}
+
+void showProgressNotice(std::string const& message) {
+    clearProgressNotice();
+    if (session.hideLevel) return;
+    progressNotice = Notification::create(message, NotificationIcon::Info);
+    progressNotice->show();
+}
 
 bool searchPaused() {
     return session.owner && (session.pacing.paused() || session.owner->m_isPaused);
@@ -185,6 +202,7 @@ void restartAttempt() {
 
 void stop(std::string const& message, bool resetAttempt = true) {
     session.active = false;
+    clearProgressNotice();
     clearHiddenView();
     restoreSearchAudio();
     releaseButtons();
@@ -462,7 +480,7 @@ class $modify(BotPlayLayer, PlayLayer) {
             log::info("Finish captured before animation: attempt {}, input ticks {}, progress {}. Starting verification after reset.",
                 session.attempt, session.inputs.size(), m_gameState.m_currentProgress);
             session.pendingReset = true;
-            Notification::create("GD-Bot: verifying solution...", NotificationIcon::Info)->show();
+            showProgressNotice("GD-Bot: verifying solution...");
             return;
         }
         if (result == gdbot::FinishResult::Ignored) return;
@@ -474,6 +492,7 @@ class $modify(BotPlayLayer, PlayLayer) {
         }
         log::info("Verification reached the finish: {} replayed ticks, {} candidate ticks, matching input events",
             session.inputs.size(), session.verification.solution().size());
+        clearProgressNotice();
         try {
             auto trace = gdbot::inputTrace(session.inputs);
             std::ostringstream difference;
@@ -500,7 +519,7 @@ class $modify(BotPlayLayer, PlayLayer) {
                 stop("GD-Bot: report failed; exported replay was kept");
                 return;
             }
-            Notification::create(fmt::format("GD-Bot: {} unique exports, searching for more...", session.exported), NotificationIcon::Info)->show();
+            showProgressNotice(fmt::format("GD-Bot: {} unique exports, searching for more...", session.exported));
             session.completed = true;
             session.pendingReset = true;
         } catch (std::exception const& error) {
@@ -512,6 +531,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (session.owner == this) {
+            clearProgressNotice();
             clearHiddenView();
             restoreSearchAudio();
             session.active = false;
@@ -523,6 +543,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void onExit() {
         if (session.owner == this) {
+            clearProgressNotice();
             clearHiddenView();
             restoreSearchAudio();
             session = Session{};
@@ -598,6 +619,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         bool originalTestMode = session.owner == play && session.restoreTestMode
             ? session.savedTestMode : play->m_isTestMode;
         restoreSearchAudio();
+        clearProgressNotice();
         clearHiddenView();
         session = Session{};
         session.owner = play;
@@ -645,8 +667,8 @@ class $modify(BotPauseLayer, PauseLayer) {
         // the first search started from the pause menu.
         onResume(nullptr);
         restartAttempt();
-        Notification::create(session.search->randomInputs() ? "GD-Bot: searching with random inputs..." : session.search->automaticEnd()
+        showProgressNotice(session.search->randomInputs() ? "GD-Bot: searching with random inputs..." : session.search->automaticEnd()
             ? "GD-Bot: searching until the finish is detected..."
-            : "GD-Bot: searching...", NotificationIcon::Info)->show();
+            : "GD-Bot: searching...");
     }
 };

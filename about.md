@@ -42,7 +42,9 @@ On the black screen, recent trials scroll upward with the newest at the bottom.
 Each row shows its run number (`#`), attempt (`A`), search (`S`) or verification
 (`V`), zero-based tick (`t`), player mode and last 30 input ticks.
 `0` means released; `1` means held. Independent P2 inputs have their own string.
-Old rows leave the visible area as new trials arrive. Up to 30 trials are kept;
+Hidden searches suppress start, verifying-solution and export-progress toasts.
+Previous bot progress notices are cancelled when starting, stopping or leaving
+a level; verification continues normally. Old rows leave the visible area as new trials arrive. Up to 30 trials are kept;
 the number visible depends on screen size. Resets and verification preserve
 previous rows; starting a new search clears them.
 
