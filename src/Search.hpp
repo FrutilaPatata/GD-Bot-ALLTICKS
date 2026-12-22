@@ -65,6 +65,8 @@ class Search {
     uint8_t m_previousInput = 0;
     uint8_t m_tailHold = 0;
     std::vector<uint8_t> m_observedHoldModes;
+    std::vector<uint8_t> m_observedPlayers;
+    uint8_t m_availablePlayers = 3;
     std::array<size_t, 2> m_holdStarts{};
     uint8_t m_robotPlayers = 0;
     std::array<size_t, 2> m_robotStarts{};
@@ -72,6 +74,24 @@ class Search {
     // The numeric successor of the latest completion. Death rescues retain
     // its earlier input states, replacing only the suffix being explored.
     std::vector<uint8_t> m_guidedBase;
+
+    uint8_t playersAt(size_t tick) const {
+        return tick < m_observedPlayers.size() ? m_observedPlayers[tick] : m_availablePlayers;
+    }
+    uint8_t choiceAfter(uint8_t current, size_t tick) const {
+        auto allowed = playersAt(tick);
+        for (unsigned choice = unsigned(current) + 1; choice < m_choices; ++choice)
+            if (!(choice & ~allowed)) return uint8_t(choice);
+        return m_choices;
+    }
+    bool incrementAvailablePattern() {
+        for (size_t i = m_path.size(); i != 0; --i) {
+            auto choice = choiceAfter(m_path[i - 1], i - 1);
+            if (choice < m_choices) { m_path[i - 1] = choice; return true; }
+            m_path[i - 1] = 0;
+        }
+        return false;
+    }
 
     bool nextRandomAttempt() {
         m_path.clear();
@@ -81,6 +101,7 @@ class Search {
         m_rescues.clear();
         m_guidedBase.clear();
         m_observedHoldModes.clear();
+        m_observedPlayers.clear();
         return true; // Random sampling cannot establish that the tree is exhausted.
     }
 
@@ -112,7 +133,8 @@ class Search {
                 ? (rescue.splitParent ? m_rescues[m_rescues.size() - 2].clickTick + 1
                                       : m_rescues[m_rescues.size() - 2].endTick()) : 0;
             firstAllowed = std::max(firstAllowed, rescue.firstTick);
-            bool startsExhausted = rescue.clickTick <= firstAllowed && rescue.mask + 1 >= m_choices;
+            auto nextMask = choiceAfter(rescue.mask, rescue.clickTick);
+            bool startsExhausted = rescue.clickTick <= firstAllowed && nextMask >= m_choices;
             if (rescue.opposite && (!rescue.oppositeTried ||
                     (startsExhausted && !rescue.endProbeTried))) {
                 // Try one opposite-state probe before changing the earlier
@@ -120,17 +142,19 @@ class Search {
                 auto trial = *rescue.opposite;
                 rescue.oppositeTried = true;
                 if (startsExhausted) rescue.endProbeTried = true;
-                uint8_t selected = rescue.mask & rescue.holdMask & trial.holdMask;
-                uint8_t firstChoice = 1;
-                while (!(selected & firstChoice)) firstChoice <<= 1;
-                m_rescues.push_back({trial.deathTick, trial.deathTick - 1, firstChoice,
-                    trial.holdMask, trial.firstTick, trial.held, true});
-                m_rescues.back().probeOnly = true;
-                rebuildGuidedPath();
-                return true;
+                uint8_t selected = rescue.mask & rescue.holdMask & trial.holdMask & playersAt(trial.deathTick - 1);
+                if (selected) {
+                    uint8_t firstChoice = 1;
+                    while (!(selected & firstChoice)) firstChoice <<= 1;
+                    m_rescues.push_back({trial.deathTick, trial.deathTick - 1, firstChoice,
+                        trial.holdMask, trial.firstTick, trial.held, true});
+                    m_rescues.back().probeOnly = true;
+                    rebuildGuidedPath();
+                    return true;
+                }
             }
-            if (rescue.mask + 1 < m_choices) {
-                ++rescue.mask;
+            if (nextMask < m_choices) {
+                rescue.mask = nextMask;
                 rescue.opposite.reset();
                 rescue.oppositeTried = false;
                 rescue.established = false;
@@ -244,15 +268,17 @@ public:
     size_t tick() const { return m_cursor; }
     auto const& path() const { return m_path; }
     uint8_t next(uint8_t holdPlayers = 0, uint8_t modeChanges = 0,
-                 uint8_t robotPlayers = 0, uint8_t groundedPlayers = 0) {
+                 uint8_t robotPlayers = 0, uint8_t groundedPlayers = 0, uint8_t availablePlayers = 3) {
         if (atLimit()) throw std::out_of_range("search horizon");
-        auto controlled = m_deathBacktracking ? (m_choices == 4 ? 3 : 1) : 0;
+        m_availablePlayers = (availablePlayers | 1) & (m_choices - 1);
+        auto controlled = m_deathBacktracking ? m_availablePlayers : 0;
         holdPlayers &= controlled;
         robotPlayers &= controlled;
         if (m_cursor == 0) {
             m_holdPlayers = 0;
             m_robotPlayers = 0;
             m_observedHoldModes.clear();
+            m_observedPlayers.clear();
             for (auto& rescue : m_rescues) {
                 rescue.groundedAtStart = 0;
                 rescue.airborneSeen = 0;
@@ -260,6 +286,7 @@ public:
             }
         }
         m_observedHoldModes.push_back(holdPlayers);
+        m_observedPlayers.push_back(m_availablePlayers);
         for (unsigned p = 0; p < 2; ++p)
             if ((holdPlayers & (1u << p)) && (!(m_holdPlayers & (1u << p)) || (modeChanges & (1u << p)))) m_holdStarts[p] = m_cursor;
         m_holdPlayers = holdPlayers;
@@ -281,6 +308,7 @@ public:
             m_tailHold &= holdPlayers;
             m_path.push_back(m_randomInputs ? uint8_t(m_inputChoice(m_random)) : m_tailHold);
         }
+        m_path[m_cursor] &= m_availablePlayers;
         m_previousInput = m_path[m_cursor++];
         return m_previousInput;
     }
@@ -314,14 +342,15 @@ public:
             m_rescues.clear();
             m_tailHold = 0;
             m_cursor = 0;
-            if (!incrementPattern(m_path, m_choices)) return false;
+            if (!incrementAvailablePattern()) return false;
             m_guidedBase = m_path;
             return true;
         }
         m_path.resize(terminalTicks);
         m_cursor = 0;
         while (!m_path.empty()) {
-            if (++m_path.back() < m_choices) return true;
+            auto choice = choiceAfter(m_path.back(), m_path.size() - 1);
+            if (choice < m_choices) { m_path.back() = choice; return true; }
             m_path.pop_back();
         }
         return false;

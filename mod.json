@@ -3,7 +3,7 @@
     "gd": { "win": "2.2091" },
     "id": "fp.gd-bot",
     "name": "GD-Bot",
-    "version": "v0.1.15",
+    "version": "v0.1.16",
     "developer": "Leon",
     "description": "Silicate companion: searches 0% to 100% input sequences and exports verified unique SLC v3 solutions.",
     "dependencies": {
@@ -61,7 +61,7 @@
         },
         "two-players": {
             "type": "bool", "name": "Independent player 2 inputs",
-            "description": "Enable for classic two-player levels.",
+            "description": "Enable independent P2 input in two-player levels. P2 is sampled only while a dual section is active; single-player sections search P1 only.",
             "default": false
         }
     }

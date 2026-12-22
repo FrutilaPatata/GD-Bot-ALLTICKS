@@ -1,3 +1,12 @@
+# v0.1.16
+
+- Restrict independent P2 search to two-player levels while a dual section is actually active.
+- Skip dormant P2 choices in Death backtracking, completion increments and ordered enumeration.
+- Generate only P1 random input before dual entry and after exit; preserve all four states in active independent duals.
+- Do not press or resynchronize dormant P2; release its held input on dual exit.
+- Mark inactive P2 in input history and stop verification if it would issue an unavailable P2 input.
+- Added mixed-availability traversal, random transition/replay and P1-only guided regression tests.
+
 # v0.1.15
 
 - Suppress routine start, verification and export-progress notices during hidden searches.

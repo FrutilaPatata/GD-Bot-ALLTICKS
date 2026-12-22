@@ -16,6 +16,8 @@ as an SLC v3 replay. Includes optional file-based integration with
 3. Set **Maximum attempts** to `0` for unlimited search attempts.
 4. Leave **Export to Silicate** enabled to use Silicate's replay library.
    Enable **Independent player 2 inputs** for classic two-player levels.
+   P2 is sampled only while a dual section is active; earlier/later single-player
+   sections use P1 only. Coupled duals retain native P1 control.
    Leave **Speedhack audio** enabled to accelerate music and sounds too.
    **Random inputs** is on by default: each tick randomly holds or releases
    jump, and each new attempt samples a fresh sequence. Verification repeats
@@ -41,7 +43,8 @@ as an SLC v3 replay. Includes optional file-based integration with
 On the black screen, recent trials scroll upward with the newest at the bottom.
 Each row shows its run number (`#`), attempt (`A`), search (`S`) or verification
 (`V`), zero-based tick (`t`), player mode and last 30 input ticks.
-`0` means released; `1` means held. Independent P2 inputs have their own string.
+`0` means released; `1` means held. Independent P2 inputs have their own string;
+`P2/-` marks a dormant second player before dual entry or after exit.
 Hidden searches suppress start, verifying-solution and export-progress toasts.
 Previous bot progress notices are cancelled when starting, stopping or leaving
 a level; verification continues normally. Old rows leave the visible area as new trials arrive. Up to 30 trials are kept;

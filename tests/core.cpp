@@ -15,6 +15,66 @@ void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
 }
 
+void checkPlayerAvailability() {
+    for (bool advanced : {false, true}) {
+        gdbot::Search singleSection(0, true, true, advanced);
+        size_t attempts = 0;
+        do {
+            check(++attempts <= 6, "guided search sampled dormant P2 branches");
+            for (size_t tick = 0; tick < 6; ++tick)
+                check(singleSection.next(2, 0, 2, 0, 1) < 2, "inactive P2 generated an input or mode heuristic");
+        } while (singleSection.advance());
+        check(attempts == 6, "P1-only guided branches were skipped");
+    }
+    std::set<std::vector<uint8_t>> expected;
+    for (uint8_t a = 0; a < 2; ++a) for (uint8_t b = 0; b < 2; ++b)
+        for (uint8_t c = 0; c < 4; ++c) for (uint8_t d = 0; d < 4; ++d)
+            expected.insert({a, b, c, d});
+    for (bool completions : {false, true}) {
+        gdbot::Search search(4, true, completions);
+        std::set<std::vector<uint8_t>> seen;
+        do {
+            std::vector<uint8_t> inputs;
+            for (size_t tick = 0; tick < 4; ++tick)
+                inputs.push_back(search.next(0, 0, 0, 0, tick < 2 ? 1 : 3));
+            check(seen.insert(inputs).second, "late-dual traversal repeated a dormant-P2 pattern");
+            check(seen.size() <= 64, "late-dual traversal failed to terminate");
+            if (completions) search.replay();
+            if (!(completions ? search.advance(4) : search.advance())) break;
+        } while (true);
+        check(seen == expected, "late-dual traversal missed valid states or added inactive P2 states");
+    }
+    gdbot::Search guided(0, true, true);
+    auto run = [&] {
+        std::string safe;
+        for (size_t tick = 0; tick < 6; ++tick) {
+            auto mask = guided.next(0, 0, 0, 0, tick < 3 ? 1 : 3);
+            if (tick < 5) safe += char('0' + mask);
+        }
+        return safe;
+    };
+    check(run() == "00000", "late-dual guided baseline changed");
+    for (auto trial : {"00001", "00002", "00003", "00010", "00020", "00030", "00100", "01000", "10000"})
+        check(guided.advance() && run() == trial, "guided click crossed dual entry with invalid P2 states");
+    check(!guided.advance(), "late-dual guided search repeated exhausted positions");
+
+    gdbot::Search random(0, true, true, true, true, 123);
+    std::vector<uint8_t> recorded;
+    std::set<uint8_t> dualStates;
+    for (size_t tick = 0; tick < 1536; ++tick) {
+        bool dual = tick >= 512 && tick < 1024;
+        auto mask = random.next(0, 0, 0, 0, dual ? 3 : 1);
+        check(dual || mask < 2, "random mode pressed P2 outside an active dual section");
+        if (dual) dualStates.insert(mask);
+        recorded.push_back(mask);
+    }
+    check(dualStates.size() == 4, "random dual section did not sample both players");
+    random.replay();
+    for (size_t tick = 0; tick < recorded.size(); ++tick)
+        check(random.next(0, 0, 0, 0, tick >= 512 && tick < 1024 ? 3 : 1) == recorded[tick],
+            "replay changed inputs across dual activation or exit");
+}
+
 void checkRandomInputs() {
     for (bool dual : {false, true}) {
         gdbot::Search search(128, dual, true, true, true, 1234567);
@@ -778,6 +838,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
 }
 
 int main() {
+    checkPlayerAvailability();
     checkRandomInputs();
     checkInputHistory();
     checkSearchPacing();

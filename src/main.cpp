@@ -122,7 +122,7 @@ void drawHiddenStatus() {
         hiddenStatus->setAlignment(kCCTextAlignmentCenter);
         hiddenScreen->addChild(hiddenStatus);
         hiddenHistoryCaption = CCLabelBMFont::create(
-            "Last 30 ticks per trial | S=search V=verify | 0=released 1=held", "chatFont.fnt");
+            "Last 30 ticks per trial | S=search V=verify | 0=released 1=held | -=inactive", "chatFont.fnt");
         hiddenHistoryCaption->setAnchorPoint({0.f, 1.f});
         hiddenHistoryCaption->setColor({160, 200, 255});
         hiddenScreen->addChild(hiddenHistoryCaption);
@@ -294,6 +294,8 @@ class $modify(BotCommands, GJBaseGameLayer) {
                 session.hitTickLimit = true;
                 session.pendingReset = true;
             } else {
+                bool independentP2 = session.historyTwoPlayers && m_gameState.m_isDualMode && m_player2;
+                uint8_t availablePlayers = independentP2 ? 3 : 1;
                 uint8_t mask;
                 if (session.verification.replaying()) {
                     auto const& candidate = session.verification.solution();
@@ -308,7 +310,7 @@ class $modify(BotCommands, GJBaseGameLayer) {
                     uint8_t groundedPlayers = 0;
                     uint8_t modeChanges = 0;
                     for (unsigned p = 0; p < 2; ++p) {
-                        auto player = p == 0 ? m_player1 : m_player2;
+                        auto player = p == 0 ? m_player1 : independentP2 ? m_player2 : nullptr;
                         uint8_t mode = !player ? 0 : player->m_isDart ? 1 :
                             player->m_isShip ? 2 : player->m_isRobot ? 3 : 0;
                         if (mode == 1 || mode == 2) holdPlayers |= 1u << p;
@@ -317,12 +319,21 @@ class $modify(BotCommands, GJBaseGameLayer) {
                         if (mode != session.controlModes[p]) modeChanges |= 1u << p;
                         session.controlModes[p] = mode;
                     }
-                    mask = session.search->next(holdPlayers, modeChanges, robotPlayers, groundedPlayers);
+                    mask = session.search->next(holdPlayers, modeChanges, robotPlayers, groundedPlayers, availablePlayers);
+                }
+                if (mask & ~availablePlayers) {
+                    stop("GD-Bot: player availability changed during verification");
+                    GJBaseGameLayer::processCommands(dt, halfTick, lastTick);
+                    return;
                 }
                 session.inputs.push_back(mask);
                 session.injecting = true;
                 for (unsigned p = 0; p < 2; ++p) {
                     unsigned bit = 1u << p;
+                    if (!(availablePlayers & bit)) {
+                        if (session.held & bit) GJBaseGameLayer::handleButton(false, 1, p == 0);
+                        continue;
+                    }
                     bool needsSync = false;
                     if (session.resyncHeld) {
                         auto player = p == 0 ? m_player1 : m_player2;
@@ -340,7 +351,7 @@ class $modify(BotCommands, GJBaseGameLayer) {
                 session.resyncHeld = false;
                 if (session.hideLevel)
                     session.inputHistory.record(session.attempt, session.verification.replaying(),
-                        session.inputs.size() - 1, mask, diagnosticMode(m_player1), diagnosticMode(m_player2));
+                        session.inputs.size() - 1, mask, diagnosticMode(m_player1), diagnosticMode(independentP2 ? m_player2 : nullptr));
             }
         }
         GJBaseGameLayer::processCommands(dt, halfTick, lastTick);
@@ -625,7 +636,10 @@ class $modify(BotPauseLayer, PauseLayer) {
         session.owner = play;
         session.pacing.setSpeed(speed);
         session.hideLevel = Mod::get()->getSettingValue<bool>("hide-level");
-        session.historyTwoPlayers = Mod::get()->getSettingValue<bool>("two-players");
+        bool requestedP2 = Mod::get()->getSettingValue<bool>("two-players");
+        bool levelHasIndependentP2 = play->m_levelSettings
+            ? play->m_levelSettings->m_twoPlayerMode : play->m_level->m_twoPlayerMode;
+        session.historyTwoPlayers = requestedP2 && levelHasIndependentP2;
         session.levelName = play->m_level->m_levelName;
         session.savedTestMode = originalTestMode;
         session.speedhackAudio = Mod::get()->getSettingValue<bool>("speedhack-audio");
@@ -634,7 +648,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         auto inputSeed = randomInputs ? randomSearchSeed() : uint64_t(0);
         session.search = std::make_unique<gdbot::Search>(
             Mod::get()->getSettingValue<int64_t>("max-ticks"),
-            Mod::get()->getSettingValue<bool>("two-players"),
+            session.historyTwoPlayers,
             Mod::get()->getSettingValue<bool>("death-backtracking"),
             Mod::get()->getSettingValue<bool>("continuous-backtracking"), randomInputs, inputSeed);
         session.maxAttempts = Mod::get()->getSettingValue<int64_t>("max-attempts");
@@ -659,6 +673,8 @@ class $modify(BotPauseLayer, PauseLayer) {
         log::info("Search strategy: {}", session.search->randomInputs() ? "random inputs" :
             session.search->deathBacktracking() ? "death backtracking" : "exhaustive");
         if (randomInputs) log::info("Random input seed: {} (gameplay/replay seed remains 0)", inputSeed);
+        log::info("Independent P2 requested: {}; level supports it: {}; enabled only during dual sections: {}",
+            requestedP2, levelHasIndependentP2, session.historyTwoPlayers);
         log::info("Continuous Wave/Ship backtracking: {}", session.search->continuousBacktracking());
         log::info("Search speed: {} (0 = maximum); hidden: {}", speed, session.hideLevel);
         session.active = true;

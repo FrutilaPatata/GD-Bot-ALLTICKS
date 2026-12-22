@@ -42,7 +42,7 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 | **Export to Silicate** | Saves directly to Silicate's replay folder when it is loaded. Enabled by default; otherwise uses GD-Bot's own folder. |
 | **Maximum ticks per attempt** | **0 = automatic finish detection, with no tick limit** (the default). An attempt runs until death or the start of the finish animation. Positive values impose a limit at 240 TPS; for example, 14400 ticks covers 60 seconds. |
 | **Maximum attempts** | Limits search attempts. **0 means unlimited** and is the default. Verification runs do not count as new search attempts. |
-| **Independent player 2 inputs** | Explores both players' jump inputs independently. Enable it for classic two-player levels. |
+| **Independent player 2 inputs** | Explore independent P2 input only in levels configured for two players and only while a dual section is active. Before entry or after exit, search P1 only. |
 
 ### Enabling continuous Wave/Ship backtracking
 
@@ -129,11 +129,26 @@ Silicate's playback, recording and input assists while GD-Bot controls the level
 
 ## Search behavior and limits
 
+### Player availability
+
+**Independent player 2 inputs** respects both the level's two-player setting
+and the live dual-mode state. A dormant P2 object before a portal does not
+create extra branches. Before entering a two-player section, Death backtracking
+and enumeration test only P1; random mode also issues only P1 states. P2 becomes
+available on dual entry and stops receiving presses on exit, releasing a held
+P2 button when necessary. Coupled single-player duals keep their native P1 control.
+
+The input history marks dormant P2 as `P2/-` when the search supports a later
+independent P2 section. Search seeds, diagnostics and verification use the
+recorded availability; an invalid P2 input during verification stops the replay
+instead of issuing it to a dormant player.
+
 ### Random inputs (default)
 
 **Random inputs** replaces ordered enumeration with a random button state each
 physics tick. P1 chooses released or held with equal probability; independent
-P2 inputs sample the four P1/P2 states equally. Each new attempt continues the
+P2 inputs sample the four P1/P2 states equally while an independent dual section
+is active. Before dual entry or after exit, only P1 is sampled. Each new attempt continues the
 random stream instead of adding one to the previous pattern. This includes
 retries after death, the optional tick limit and verified completion.
 
@@ -365,8 +380,9 @@ for a timeout. Any remaining ticks in that batch keep the final button state.
 Matching compares the actual input events, allowing unchanged tail ticks;
 the exported cleanup release uses the verified finish tick.
 
-There are **2^N** possible sequences of N ticks, or **4^N** with independent
-inputs for two players. Exhaustive searches can take extremely long and produce
+There are **2^N** possible sequences of N ticks, or **4^N** when independent
+inputs for two players are active for every tick. Mixed sections use two choices
+per single-player tick and four per independent dual tick. Exhaustive searches can take extremely long and produce
 many files. There is no checkpoint-based search.
 
 Leave **Maximum ticks per attempt** at **0** to use automatic finish detection
@@ -496,6 +512,9 @@ held prefixes, and check mixed P1/P2 modes. Continuous-control tests
 reproduce persistent presses/releases with long prefixes, growing intervals, the variable-length
 slope example, portal boundaries, mixed P1/P2 modes, and tick limits. A deterministic
 challenge checks that held/released/held intervals can be combined to finish.
+Player-availability tests cover P1-only guided sweeps, skipping dormant P2
+choices before dual entry, all 64 patterns of a two-single/two-dual-tick tree,
+and random generation/replay across dual entry and exit.
 Input-history tests cover the 30-tick ring, P1/P2 bit order, search/verification
 transitions, repeated-attempt resets, the 30-trial limit and visible-row selection.
 Robot tests match the requested timing/duration sequence with either Wave/Ship
