@@ -421,9 +421,10 @@ class $modify(BotPauseLayer, PauseLayer) {
         log::info("Input difference report: {}", session.differenceReport.string());
         session.active = true;
         play->m_isTestMode = true;
-        // A full restart ensures no start-position/checkpoint state is reused.
-        restartAttempt();
+        // All attempts must reset under the same unpaused conditions, including
+        // the first search started from the pause menu.
         onResume(nullptr);
+        restartAttempt();
         Notification::create("GD-Bot: searching...", NotificationIcon::Info)->show();
     }
 };
