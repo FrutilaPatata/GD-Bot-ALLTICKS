@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -27,7 +28,12 @@ class Search {
         size_t deathTick;
         size_t clickTick;
         uint8_t mask;
+        uint8_t waveMask;
+        size_t firstTick;
+        size_t endTick() const { return (mask & waveMask) ? deathTick : clickTick + 1; }
     };
+    uint8_t m_wavePlayers = 0;
+    std::array<size_t, 2> m_waveStarts{};
     std::vector<Rescue> m_rescues;
     // The numeric successor of the latest completion. Death rescues retain
     // its earlier input states, replacing only the suffix being explored.
@@ -37,15 +43,17 @@ class Search {
         m_path = m_guidedBase;
         if (!m_rescues.empty()) m_path.resize(m_rescues.front().clickTick + 1, 0);
         for (auto const& rescue : m_rescues) {
-            m_path.resize(rescue.clickTick + 1, 0);
-            m_path[rescue.clickTick] = rescue.mask;
+            m_path.resize(rescue.endTick(), 0);
+            for (size_t tick = rescue.clickTick; tick < rescue.endTick(); ++tick)
+                m_path[tick] = tick == rescue.clickTick ? rescue.mask : rescue.mask & rescue.waveMask;
         }
         m_cursor = 0;
     }
     bool moveClickEarlier() {
         while (!m_rescues.empty()) {
             auto& rescue = m_rescues.back();
-            size_t firstAllowed = m_rescues.size() > 1 ? m_rescues[m_rescues.size() - 2].clickTick + 1 : 0;
+            size_t firstAllowed = m_rescues.size() > 1 ? m_rescues[m_rescues.size() - 2].endTick() : 0;
+            firstAllowed = std::max(firstAllowed, rescue.firstTick);
             if (rescue.mask + 1 < m_choices) {
                 ++rescue.mask;
                 rebuildGuidedPath();
@@ -64,11 +72,15 @@ class Search {
     }
     bool advanceGuided(size_t deathTick) {
         if (m_rescues.empty() || deathTick > m_rescues.back().deathTick) {
-            size_t firstAllowed = m_rescues.empty() ? 0 : m_rescues.back().clickTick + 1;
+            size_t firstAllowed = m_rescues.empty() ? 0 : m_rescues.back().endTick();
+            size_t firstWaveTick = 0;
+            for (unsigned p = 0; p < 2; ++p)
+                if (m_wavePlayers & (1u << p)) firstWaveTick = std::max(firstWaveTick, m_waveStarts[p]);
+            firstAllowed = std::max(firstAllowed, firstWaveTick);
             if (deathTick != 0 && deathTick - 1 >= firstAllowed) {
                 // Never try a rescue on the fatal tick itself. Keep earlier
                 // successful clicks and start one tick before the new death.
-                m_rescues.push_back({deathTick, deathTick - 1, 1});
+                m_rescues.push_back({deathTick, deathTick - 1, 1, m_wavePlayers, firstWaveTick});
                 rebuildGuidedPath();
                 return true;
             }
@@ -83,8 +95,13 @@ public:
     bool atLimit() const { return !automaticEnd() && m_cursor >= m_limit; }
     size_t tick() const { return m_cursor; }
     auto const& path() const { return m_path; }
-    uint8_t next() {
+    uint8_t next(uint8_t wavePlayers = 0) {
         if (atLimit()) throw std::out_of_range("search horizon");
+        wavePlayers &= m_choices == 4 ? 3 : 1;
+        if (m_cursor == 0) m_wavePlayers = 0;
+        for (unsigned p = 0; p < 2; ++p)
+            if ((wavePlayers & (1u << p)) && !(m_wavePlayers & (1u << p))) m_waveStarts[p] = m_cursor;
+        m_wavePlayers = wavePlayers;
         if (m_cursor == m_path.size()) m_path.push_back(0);
         return m_path[m_cursor++];
     }

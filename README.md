@@ -130,6 +130,28 @@ For example, showing the ticks before the fatal tick:
 00010000010
 ```
 
+When a player is in **wave mode**, Death backtracking automatically grows a
+held interval instead of moving an isolated click. It starts one tick before
+death and moves the start earlier on each failure, keeping the end at the old
+fatal tick (exclusive). For example, omitting the fatal tick:
+
+```text
+000000000
+000000001
+000000011
+000000111
+000001111
+00001111100000000
+00001111100000001
+00001111100000011
+```
+
+Once the attempt survives farther, the previous held interval stays in the
+prefix and a later death starts another trial. Holds cannot move before the
+observed wave entry or overlap an earlier rescue interval. Detection runs per
+player: in a mixed two-player section, wave inputs extend into holds while the
+other player's inputs remain one-tick clicks. Exhaustive mode is unchanged.
+
 After a verified completion, the full input pattern advances as a binary
 number, with the last tick as the least significant digit. For example:
 
@@ -272,7 +294,8 @@ Death-backtracking tests reproduce the example sequence, preserve successful
 prefixes, backtrack exhausted child clicks, cycle P2 masks and solve a two-hazard
 toy level without changing the exhaustive-mode tests. Completion tests cover
 the requested binary successors, all base-2/base-4 patterns of three ticks,
-carry exhaustion, preserved prefixes after successor deaths, and revisited completions.
+carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Wave tests reproduce growing held intervals,
+retained prefixes, portal boundaries, mixed P1/P2 modes, mode changes and tick limits.
 Pacing tests cover fractional, 10×, 100× and unlimited rates, invalid values,
 and pause/resume without accumulated catch-up work or lost verification inputs.
 

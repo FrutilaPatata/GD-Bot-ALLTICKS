@@ -33,7 +33,13 @@ as an SLC v3 replay. Includes optional file-based integration with
 **GD-Bot: Done!** means the selected strategy ran out of candidates. Death
 backtracking tries a click one tick before death, moves it earlier on failure,
 and preserves earlier clicks that survive farther. If no next click works, it
-backtracks the previous click. After a completion, the pattern increments
+backtracks the previous click. Wave mode is detected automatically: retries
+hold from one tick before death and move the start earlier on failure
+(`000000001`, `000000011`, `000000111`). The hold ends at the old death tick;
+if the attempt gets farther, that interval stays while another trial starts.
+Wave holds stay within the observed wave section and do not overlap previous
+rescue intervals. Independent P2 wave inputs are handled separately.
+After a completion, the pattern increments
 as a binary number (base 4 with independent P2 inputs). A successor that dies
 returns to death backtracking while retaining its earlier inputs.
 This heuristic does not guarantee all solutions;

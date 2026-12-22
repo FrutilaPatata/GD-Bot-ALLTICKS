@@ -137,6 +137,67 @@ void checkDeathBacktracking() {
     check(won && attempts == 6, "guided search did not keep the two successful clicks");
 }
 
+void checkWaveBacktracking() {
+    auto run = [](gdbot::Search& search, size_t ticks, uint8_t wave = 1, size_t waveStart = 0) {
+        std::string safe;
+        for (size_t tick = 0; tick < ticks; ++tick) {
+            auto mask = search.next(tick >= waveStart ? wave : 0);
+            if (tick + 1 < ticks) safe += char('0' + mask);
+        }
+        return safe;
+    };
+    gdbot::Search wave(0, false, true);
+    check(run(wave, 10) == "000000000", "wave baseline changed");
+    for (auto expected : {"000000001", "000000011", "000000111", "000001111"}) {
+        check(wave.advance(), "wave hold did not move earlier");
+        check(run(wave, 10) == expected, "wave did not grow the held interval");
+    }
+    check(wave.advance(), "missing successful wave interval");
+    check(run(wave, 18) == "00001111100000000", "wave hold did not stop at the old death tick");
+    check(wave.advance(), "later wave death did not add a hold");
+    check(run(wave, 18) == "00001111100000001", "new hold erased the successful wave interval");
+    check(wave.advance(), "second wave hold did not grow");
+    check(run(wave, 18) == "00001111100000011", "second wave hold was not contiguous");
+    wave.replay();
+    check(wave.advance(18), "wave completion did not increment");
+    run(wave, 18);
+    check(wave.path().back() == 1, "wave completion lost numeric successor");
+
+    gdbot::Search portal(0, false, true);
+    run(portal, 6, 1, 3);
+    check(portal.advance() && run(portal, 6, 1, 3) == "00001", "wrong first portal hold");
+    check(portal.advance() && run(portal, 6, 1, 3) == "00011", "wrong grown portal hold");
+    check(!portal.advance(), "wave hold moved before wave entry");
+
+    // P1 remains a one-tick click while independent P2 is a wave.
+    gdbot::Search mixed(0, true, true);
+    run(mixed, 6, 2);
+    check(mixed.advance() && run(mixed, 6, 2) == "00001", "mixed P1 click changed");
+    check(mixed.advance() && run(mixed, 6, 2) == "00002", "missing P2 wave trial");
+    check(mixed.advance() && run(mixed, 6, 2) == "00003", "missing combined trial");
+    check(mixed.advance() && run(mixed, 6, 2) == "00010", "P1 incorrectly held like a wave");
+    check(mixed.advance() && run(mixed, 6, 2) == "00022", "P2 did not hold as a wave");
+    check(mixed.advance() && run(mixed, 6, 2) == "00032", "mixed hold extended the wrong player");
+
+    gdbot::Search switched(0, false, true);
+    run(switched, 6); check(switched.advance(), "missing pre-switch rescue");
+    run(switched, 6); check(switched.advance(), "pre-switch hold did not grow");
+    check(run(switched, 10, 0) == "000110000", "wave interval changed after leaving wave");
+    check(switched.advance(), "cube death after wave could not advance");
+    check(run(switched, 10, 0) == "000110001", "cube rescue did not preserve wave prefix");
+    check(switched.advance() && run(switched, 10, 0) == "000110010", "cube rescue grew into a wave hold");
+
+    gdbot::Search limited(5, false, true);
+    run(limited, 5);
+    check(limited.advanceAtLimit(), "wave tick limit did not advance");
+    check(run(limited, 5) == "0000" && limited.path().back() == 1,
+        "wave tick limit skipped the last usable tick");
+    gdbot::Search exhaustive(3, false);
+    run(exhaustive, 3); check(exhaustive.advance(), "exhaustive wave search failed");
+    run(exhaustive, 3);
+    check(exhaustive.path() == std::vector<uint8_t>({0, 0, 1}), "wave detection changed exhaustive mode");
+}
+
 void checkCompletionSuccessors() {
     std::string initial = "001001000100000001010101010";
     std::vector<uint8_t> pattern;
@@ -354,6 +415,7 @@ int main() {
     checkSearchPacing();
     checkDeathBacktracking();
     checkCompletionSuccessors();
+    checkWaveBacktracking();
     checkVerificationFinish();
     checkAudioSpeed();
     checkUniqueInputs();

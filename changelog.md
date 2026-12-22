@@ -1,3 +1,12 @@
+# v0.1.8
+
+- Automatically detect each player's wave mode during Death backtracking.
+- Grow a held interval earlier on repeated failure instead of moving an isolated click.
+- Preserve successful wave intervals when a later death starts another rescue.
+- Keep holds within the observed wave section and after earlier rescue intervals.
+- Handle mixed P1/P2 wave and non-wave inputs without changing exhaustive enumeration.
+- Added wave sequence, mode transition, two-player and tick-limit regression tests.
+
 # v0.1.7
 
 - After completion, increment the full winning pattern as binary (base 4 for independent P2 inputs).

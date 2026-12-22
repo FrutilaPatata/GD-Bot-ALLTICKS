@@ -3,7 +3,7 @@
     "gd": { "win": "2.2091" },
     "id": "fp.gd-bot",
     "name": "GD-Bot",
-    "version": "v0.1.7",
+    "version": "v0.1.8",
     "developer": "Leon",
     "description": "Silicate companion: searches 0% to 100% input sequences and exports verified unique SLC v3 solutions.",
     "dependencies": {
@@ -22,7 +22,7 @@
         },
         "death-backtracking": {
             "type": "bool", "name": "Death backtracking",
-            "description": "Try a click one tick before death, move it earlier on failure, and keep prefixes that survive farther. Completions increment the pattern; deaths resume backtracking. Disable for exhaustive enumeration.",
+            "description": "Try before death and move earlier on failure. Wave mode grows held intervals automatically. Keep prefixes that survive farther. Completions increment the pattern; deaths resume backtracking. Disable for exhaustive enumeration.",
             "default": true
         },
         "speedhack-audio": {

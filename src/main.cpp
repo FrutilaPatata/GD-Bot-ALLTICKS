@@ -227,7 +227,9 @@ class $modify(BotCommands, GJBaseGameLayer) {
                     mask = session.inputs.size() < candidate.size() ? candidate[session.inputs.size()] :
                         (candidate.empty() ? 0 : candidate.back());
                 } else {
-                    mask = session.search->next();
+                    uint8_t wavePlayers = (m_player1 && m_player1->m_isDart ? 1 : 0) |
+                        (m_player2 && m_player2->m_isDart ? 2 : 0);
+                    mask = session.search->next(wavePlayers);
                 }
                 session.inputs.push_back(mask);
                 session.injecting = true;
