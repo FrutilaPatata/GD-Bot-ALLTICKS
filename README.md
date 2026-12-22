@@ -1,0 +1,88 @@
+# GD-Bot
+
+Mod experimental para **Geometry Dash 2.2081 / Geode 6.1.0, Windows de 64 bits**
+(tambien como destino para el juego ejecutado con Proton en Linux).
+Busca secuencias de clics de salto en niveles clasicos y exporta una solucion
+en **SLC v3**, el formato publicado por [Silicate Bot](https://github.com/silicate-bot/slc).
+
+## Uso
+
+1. Compila e instala `leon.gd-bot.geode` en `Geometry Dash/geode/mods/`.
+2. En los ajustes de GD-Bot configura el horizonte y el limite de intentos.
+3. Entra a un nivel clasico, abre pausa y pulsa **Iniciar GD-Bot**.
+4. El bot reinicia desde el principio, ensaya entradas y vuelve a empezar al morir.
+5. Si completa el nivel, repite la solucion una vez para verificarla y la exporta.
+   Para detenerlo antes, abre pausa y pulsa **Detener GD-Bot**.
+
+Los archivos quedan en la carpeta de guardado del mod, subcarpeta `replays/`,
+con nombre `level-ID-FECHA.slc`. Abre la carpeta de guardado desde la ficha del
+mod en Geode. El log tambien muestra la ruta completa.
+
+El mod usa modo de prueba durante la busqueda y omite el guardado normal de
+completado. Al detenerse reinicia el intento y restaura el modo anterior.
+Los clics manuales quedan bloqueados mientras el bot controla el nivel.
+
+## Que explora
+
+En cada tick de fisica puede soltar o mantener salto: las transiciones generan
+los eventos de presionar/soltar. Con P2 independiente habilitado explora las
+cuatro combinaciones de estado de ambos jugadores. Mantener un boton no genera
+clics repetidos.
+
+La busqueda recorre el arbol en profundidad, vuelve a simular cada prefijo desde
+el inicio y descarta las continuaciones de un prefijo que ya murio. No usa
+noclip ni un simulador aproximado de colisiones. Los reinicios se hacen al final
+del lote de fisica para evitar reiniciar dentro de una colision.
+
+Hay **2^N** secuencias posibles de N ticks, o **4^N** con dos jugadores.
+Los valores iniciales son 2400 ticks (10 segundos) y 10000 intentos.
+Solo agota todas las posibilidades del horizonte si el limite de intentos lo
+permite; alcanzar un limite no demuestra que el nivel sea imposible. Puede ser
+extremadamente lento en niveles largos; no hay aceleracion ni checkpoints.
+
+Requiere pasos de **1/240 segundos**, sin half ticks, TPS bypass ni otros mods
+que alteren las entradas o la fisica. Si recibe otro paso, se detiene.
+No admite platformer, practica ni Start Pos. El seed de replays se fija en 0;
+la poda depende de que el nivel se comporte igual en cada reinicio. Los niveles
+con aleatoriedad externa u otros mods pueden invalidar esa suposicion.
+
+## Compilar
+
+Necesitas CMake 3.28+, Git, Geode CLI, SDK 6.1.0 y el compilador de Windows
+compatible con ese SDK. Sigue la [configuracion de Geode](https://docs.geode-sdk.org/).
+En una terminal de desarrollo configurada para Windows:
+
+```sh
+cmake -S . -B build -DGEODE_TARGET_PLATFORM=Win64
+cmake --build build --config Release
+```
+
+`GEODE_SDK` debe apuntar a tu instalacion del SDK. CMake descarga la biblioteca
+SLC, fijada al commit `56ca7e8e088ce3617ddab2fc606ee954bafc9d45`.
+Solo se ajusta una inclusion de `<print>` para que dependa de `SLC_INSPECT`;
+el codigo de serializacion no se cambia. No se incluye codigo de terceros en
+este repositorio.
+
+Tambien hay un workflow de GitHub Actions que prueba el nucleo y compila para
+Windows; el paquete queda en el artefacto `GD-Bot-Windows`. El workflow aun no
+se ha ejecutado desde este entorno.
+
+## Validacion local
+
+Las pruebas del nucleo funcionan en Linux sin instalar Geode:
+
+```sh
+cmake -S . -B build-tests -DGDBOT_TESTS_ONLY=ON -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-tests --parallel 2
+ctest --test-dir build-tests --output-on-failure
+```
+
+Comprueban la enumeracion exhaustiva de arboles pequenos para uno y dos
+jugadores, la poda de prefijos y un round trip con el lector oficial SLC v3,
+incluidos tick 0, entradas simultaneas de P1/P2 y liberacion final de botones.
+Tambien comprueban la escritura y lectura del archivo exportado.
+
+**Estado:** esas pruebas pasaron localmente con GCC 13. Los hooks de Geode no
+han sido compilados ni probados dentro del juego en este entorno. La lectura
+con la biblioteca oficial verifica el formato; aun falta comprobar la
+reproduccion con la version concreta de Silicate que uses.
