@@ -3,8 +3,11 @@
 - Basic Death backtracking now grows held intervals in Wave/Ship even when Continuous Wave/Ship backtracking is off.
 - End basic holds at the old fatal tick and retain them when a later death starts another trial.
 - Keep the optional advanced behavior: persistent states, opposite-state probes and earlier-start sweeps.
+- Automatically detect Robot: move one-tick presses earlier, then extend accepted jumps one tick at a time until landing.
+- Preserve landed Robot jumps and continue searching, independently of the Wave/Ship option.
+- Bound Robot durations by the death tick and trial starts by mode entry.
 - Preserve one-tick trials in other gamemodes and exhaustive enumeration.
-- Added exact basic-pattern, retained-prefix and mixed-player regression tests; updated English settings and guides.
+- Added exact Wave/Ship and Robot sequences, landing detection, finite duration exhaustion and mixed-player regressions; updated English settings and guides.
 
 # v0.1.11
 

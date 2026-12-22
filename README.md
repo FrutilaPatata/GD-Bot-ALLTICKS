@@ -164,7 +164,8 @@ and try another hold before the later death. For example, omitting fatal ticks:
 Enable **Continuous Wave/Ship backtracking** for the advanced behavior below:
 persistent states beyond the old fatal tick, opposite-state probes and
 sweeps of earlier starts. The option requires **Death backtracking** and applies
-to the next search. **Robot and all other modes keep one-tick click trials.**
+to the next search. Robot uses automatic jump-duration search as described below; other modes keep
+one-tick click trials.
 Independent P2 inputs use each player's observed mode in both behaviors.
 
 Each trial preserves the full prefix and switches the state one tick before
@@ -229,6 +230,34 @@ prefixes; a release may shorten an earlier hold. Detection is per player, so
 mixed independent P1/P2 modes use the appropriate input behavior. This is a
 heuristic, not slope geometry detection or a guarantee that GRIEF is solvable.
 Exhaustive enumeration is unchanged.
+
+#### Automatic Robot jump search
+
+Robot handling is always part of **Death backtracking** and has no separate
+toggle. It works whether **Continuous Wave/Ship backtracking** is on or off.
+First move a one-tick press earlier. Once a press produces an observed takeoff
+from the ground, or survives farther, grow that jump's held duration one tick
+per attempt while it is unfinished:
+
+```text
+0000000000000
+0000000000001
+0000000000010
+0000000000100
+0000000001000
+0000000010000
+0000000100000
+00000001100000
+000000011100000
+0000000111100000
+```
+
+The mod observes each Robot player's ground/air state during retries. After
+observing takeoff and landing, preserve that jump and continue with the next
+trial before the later death. Duration growth is bounded by the actual death
+tick; if no longer trial fits, move the start earlier. Trial starts cannot
+move before the observed Robot mode entry. This remains a heuristic and needs
+in-game validation.
 
 After a verified completion, the full input pattern advances as a binary
 number, with the last tick as the least significant digit. For example:
@@ -373,12 +402,15 @@ prefixes, backtrack exhausted child clicks, cycle P2 masks and solve a two-hazar
 toy level without changing the exhaustive-mode tests. Completion tests cover
 the requested binary successors, all base-2/base-4 patterns of three ticks,
 carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Setting tests cover default/explicit basic growing holds, advanced continuous mode,
-one-tick trials outside Wave/Ship, and the option being ignored without Death
+one-tick trials outside Wave/Ship/Robot, and the option being ignored without Death
 backtracking. The basic tests match the growing-ones example, preserve successful
 held prefixes, and check mixed P1/P2 modes. Continuous-control tests
 reproduce persistent presses/releases with long prefixes, growing intervals, the variable-length
 slope example, portal boundaries, mixed P1/P2 modes, and tick limits. A deterministic
 challenge checks that held/released/held intervals can be combined to finish.
+Robot tests match the requested timing/duration sequence with either Wave/Ship
+option state, retain landed jumps, reject airborne-only takeoff detection,
+respect portal boundaries, and exhaust finite duration searches.
 Pacing tests cover fractional, 10×, 100× and unlimited rates, invalid values,
 and pause/resume without accumulated catch-up work or lost verification inputs.
 

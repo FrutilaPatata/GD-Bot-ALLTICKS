@@ -45,14 +45,25 @@ class Search {
         bool endProbeTried = false;
         bool probeOnly = false;
         bool established = false;
+        uint8_t robotMask = 0;
+        size_t robotDuration = 1;
+        bool robotGrowing = false;
+        uint8_t groundedAtStart = 0;
+        uint8_t airborneSeen = 0;
+        uint8_t landed = 0;
         uint8_t heldState() const { return (mask & holdMask) ^ heldAtDeath; }
-        size_t endTick() const { return (mask & holdMask) ? deathTick : clickTick + 1; }
+        size_t endTick() const {
+            auto end = (mask & holdMask) ? deathTick : clickTick + 1;
+            return (mask & robotMask) ? std::max(end, clickTick + robotDuration) : end;
+        }
     };
     uint8_t m_holdPlayers = 0;
     uint8_t m_previousInput = 0;
     uint8_t m_tailHold = 0;
     std::vector<uint8_t> m_observedHoldModes;
     std::array<size_t, 2> m_holdStarts{};
+    uint8_t m_robotPlayers = 0;
+    std::array<size_t, 2> m_robotStarts{};
     std::vector<Rescue> m_rescues;
     // The numeric successor of the latest completion. Death rescues retain
     // its earlier input states, replacing only the suffix being explored.
@@ -70,8 +81,10 @@ class Search {
             for (size_t tick = previousSize; tick < m_path.size() && tick < m_observedHoldModes.size(); ++tick)
                 m_path[tick] &= m_observedHoldModes[tick];
             for (size_t tick = rescue.clickTick; tick < rescue.endTick(); ++tick) {
-                m_path[tick] = rescue.heldState() |
-                    (tick == rescue.clickTick ? rescue.mask & ~rescue.holdMask : 0);
+                auto holdState = m_continuousBacktracking || tick < rescue.deathTick ? rescue.heldState() : 0;
+                auto robotState = tick - rescue.clickTick < rescue.robotDuration ? rescue.mask & rescue.robotMask : 0;
+                m_path[tick] = holdState | robotState |
+                    (tick == rescue.clickTick ? rescue.mask & ~(rescue.holdMask | rescue.robotMask) : 0);
             }
             m_tailHold = m_continuousBacktracking ? rescue.heldState() : 0;
         }
@@ -106,6 +119,8 @@ class Search {
                 rescue.opposite.reset();
                 rescue.oppositeTried = false;
                 rescue.established = false;
+                rescue.robotDuration = 1;
+                rescue.robotGrowing = false;
                 rebuildGuidedPath();
                 return true;
             }
@@ -116,6 +131,8 @@ class Search {
                 // One failed opposite probe is enough for this collision.
                 // Continue sweeping earlier starts without probing it again.
                 rescue.established = false;
+                rescue.robotDuration = 1;
+                rescue.robotGrowing = false;
                 rebuildGuidedPath();
                 return true;
             }
@@ -141,6 +158,22 @@ class Search {
             m_rescues.back().probeOnly = false;
             m_rescues.back().established = true;
         }
+        if (!m_rescues.empty()) {
+            auto& previous = m_rescues.back();
+            uint8_t robots = previous.mask & previous.robotMask & m_robotPlayers;
+            bool jumpFinished = robots && (previous.landed & robots) == robots;
+            bool jumpAccepted = robots && (previous.groundedAtStart & previous.airborneSeen & robots) == robots;
+            if (robots && !jumpFinished && (previous.robotGrowing || jumpAccepted || deathTick > previous.deathTick) &&
+                    previous.clickTick + previous.robotDuration < deathTick) {
+                // Robot: first find a useful one-tick jump, then increase its
+                // duration one tick at a time until the jump is completed.
+                ++previous.robotDuration;
+                previous.robotGrowing = true;
+                previous.deathTick = deathTick;
+                rebuildGuidedPath();
+                return true;
+            }
+        }
         size_t currentModeStart = 0;
         for (unsigned p = 0; p < 2; ++p)
             if (m_holdPlayers & (1u << p)) currentModeStart = std::max(currentModeStart, m_holdStarts[p]);
@@ -160,6 +193,8 @@ class Search {
             size_t firstHoldTick = 0;
             for (unsigned p = 0; p < 2; ++p)
                 if (m_holdPlayers & (1u << p)) firstHoldTick = std::max(firstHoldTick, m_holdStarts[p]);
+            for (unsigned p = 0; p < 2; ++p)
+                if (m_robotPlayers & (1u << p)) firstHoldTick = std::max(firstHoldTick, m_robotStarts[p]);
             firstAllowed = std::max(firstAllowed, firstHoldTick);
             if (deathTick != 0 && deathTick - 1 >= firstAllowed) {
                 // Never try a rescue on the fatal tick itself. Keep earlier
@@ -173,6 +208,7 @@ class Search {
                 m_rescues.push_back({deathTick, deathTick - 1, 1, m_holdPlayers, firstHoldTick,
                     uint8_t(m_continuousBacktracking ? stateBeforeDeath & m_holdPlayers : 0), splitParent});
                 m_rescues.back().probeOnly = probe;
+                m_rescues.back().robotMask = m_robotPlayers;
                 rebuildGuidedPath();
                 return true;
             }
@@ -189,17 +225,40 @@ public:
     bool atLimit() const { return !automaticEnd() && m_cursor >= m_limit; }
     size_t tick() const { return m_cursor; }
     auto const& path() const { return m_path; }
-    uint8_t next(uint8_t holdPlayers = 0, uint8_t modeChanges = 0) {
+    uint8_t next(uint8_t holdPlayers = 0, uint8_t modeChanges = 0,
+                 uint8_t robotPlayers = 0, uint8_t groundedPlayers = 0) {
         if (atLimit()) throw std::out_of_range("search horizon");
-        holdPlayers &= m_deathBacktracking ? (m_choices == 4 ? 3 : 1) : 0;
+        auto controlled = m_deathBacktracking ? (m_choices == 4 ? 3 : 1) : 0;
+        holdPlayers &= controlled;
+        robotPlayers &= controlled;
         if (m_cursor == 0) {
             m_holdPlayers = 0;
+            m_robotPlayers = 0;
             m_observedHoldModes.clear();
+            for (auto& rescue : m_rescues) {
+                rescue.groundedAtStart = 0;
+                rescue.airborneSeen = 0;
+                rescue.landed = 0;
+            }
         }
         m_observedHoldModes.push_back(holdPlayers);
         for (unsigned p = 0; p < 2; ++p)
             if ((holdPlayers & (1u << p)) && (!(m_holdPlayers & (1u << p)) || (modeChanges & (1u << p)))) m_holdStarts[p] = m_cursor;
         m_holdPlayers = holdPlayers;
+        for (unsigned p = 0; p < 2; ++p)
+            if ((robotPlayers & (1u << p)) && (!(m_robotPlayers & (1u << p)) || (modeChanges & (1u << p))))
+                m_robotStarts[p] = m_cursor;
+        m_robotPlayers = robotPlayers;
+        if (robotPlayers) for (auto& rescue : m_rescues) {
+            if (m_cursor < rescue.clickTick) continue;
+            auto robots = rescue.mask & rescue.robotMask & robotPlayers;
+            if (m_cursor == rescue.clickTick) {
+                rescue.groundedAtStart |= robots & groundedPlayers;
+                continue;
+            }
+            rescue.airborneSeen |= robots & ~groundedPlayers;
+            rescue.landed |= rescue.airborneSeen & groundedPlayers;
+        }
         if (m_cursor == m_path.size()) {
             m_tailHold &= holdPlayers;
             m_path.push_back(m_tailHold);

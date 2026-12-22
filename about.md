@@ -17,7 +17,8 @@ as an SLC v3 replay. Includes optional file-based integration with
    Enable **Independent player 2 inputs** for classic two-player levels.
    Leave **Speedhack audio** enabled to accelerate music and sounds too.
    **Death backtracking** is the default strategy. Wave/Ship grow held intervals
-   ending at the old fatal tick; other modes use one-tick click trials.
+   ending at the old fatal tick. Robot automatically finds jump timing and
+   increases held duration until landing; other modes use one-tick click trials.
    Optionally enable **Continuous Wave/Ship backtracking** for persistent holds,
    releases and opposite-state probes; it requires Death backtracking and is off
    by default. Enable Death backtracking first, then the continuous toggle,
@@ -44,7 +45,10 @@ backtracks the previous click. Wave and Ship automatically grow held
 intervals even with **Continuous Wave/Ship backtracking** off:
 `00000001`, `00000011`, `00000111`, then a successful prefix such as
 `00011111000000`. Basic holds end at the old fatal tick; later trials retain
-that prefix. Robot and other modes keep one-tick click trials.
+that prefix. Robot handling is automatic, regardless of the Wave/Ship toggle:
+first move a one-tick press earlier, then extend its held duration a tick at a
+time after takeoff or farther survival. Preserve the jump once landing is
+observed and continue searching. Other modes keep one-tick click trials.
 
 With the continuous option on, preserve the full prefix and maintain the new
 state beyond the old fatal tick until death or leaving continuous control.

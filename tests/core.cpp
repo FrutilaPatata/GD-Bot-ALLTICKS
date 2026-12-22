@@ -349,6 +349,75 @@ void checkWaveBacktracking() {
     check(exhaustive.path() == std::vector<uint8_t>({0, 0, 1}), "wave detection changed exhaustive mode");
 }
 
+void checkRobotBacktracking() {
+    auto run = [](gdbot::Search& search, size_t ticks, size_t landing = size_t(-1), uint8_t robot = 1) {
+        std::string safe;
+        for (size_t tick = 0; tick < ticks; ++tick) {
+            // A short platform is available at tick 7. Late presses miss it;
+            // landing after an accepted jump is observed independently.
+            auto grounded = tick == 7 || tick >= landing ? robot : 0;
+            auto mask = search.next(0, 0, robot, grounded);
+            if (tick + 1 < ticks) safe += char('0' + mask);
+        }
+        return safe;
+    };
+    for (bool advanced : {false, true}) {
+        gdbot::Search robot(0, false, true, advanced);
+        check(run(robot, 14) == "0000000000000", "robot baseline changed");
+        for (auto expected : {"0000000000001", "0000000000010", "0000000000100",
+                              "0000000001000", "0000000010000", "0000000100000"}) {
+            check(robot.advance() && run(robot, 14) == expected, "robot did not move a one-tick press earlier");
+        }
+        check(robot.advance() && run(robot, 15) == "00000001100000", "accepted robot jump did not grow to two held ticks");
+        check(robot.advance() && run(robot, 16) == "000000011100000", "robot jump did not grow to three held ticks");
+        check(robot.advance() && run(robot, 17, 12) == "0000000111100000", "robot jump did not grow to four held ticks");
+        check(robot.advance() && run(robot, 17, 12) == "0000000111100001",
+            "robot did not preserve the landed jump and continue with a new trial");
+    }
+    gdbot::Search airborne(0, false, true);
+    for (int i = 0; i < 6; ++i) airborne.next(0, 0, 1, 0);
+    check(airborne.advance(), "airborne robot could not try a press");
+    for (int i = 0; i < 6; ++i) airborne.next(0, 0, 1, 0);
+    check(airborne.advance(), "airborne robot could not shift its press");
+    for (int i = 0; i < 6; ++i) airborne.next(0, 0, 1, 0);
+    check(airborne.path() == std::vector<uint8_t>({0, 0, 0, 1, 0, 0}),
+        "airborne observation incorrectly counted as an accepted robot jump");
+
+    gdbot::Search dual(0, true, true);
+    run(dual, 6, size_t(-1), 2);
+    check(dual.advance() && run(dual, 6, size_t(-1), 2) == "00001", "robot P2 detection changed the P1 click trial");
+    check(dual.advance() && run(dual, 6, size_t(-1), 2) == "00002", "independent P2 robot press missing");
+
+    gdbot::Search portal(0, false, true);
+    auto portalRun = [&] {
+        std::vector<uint8_t> inputs;
+        for (size_t tick = 0; tick < 6; ++tick)
+            inputs.push_back(portal.next(0, 0, tick >= 3 ? 1 : 0, 0));
+        return inputs;
+    };
+    portalRun();
+    check(portal.advance() && portalRun()[4] == 1, "robot entry lost the first click");
+    check(portal.advance() && portalRun()[3] == 1, "robot entry lost the earlier click");
+    check(!portal.advance(), "robot backtracking moved before its mode entry");
+
+    gdbot::Search bounded(6, false, true);
+    size_t attempts = 0;
+    do {
+        check(++attempts < 40, "robot duration search did not exhaust");
+        bool pressed = false;
+        for (size_t tick = 0; tick < 6; ++tick) {
+            auto mask = bounded.next(0, 0, 1, pressed ? 0 : 1);
+            pressed |= mask != 0;
+        }
+    } while (bounded.advance());
+    check(attempts == 16, "robot duration candidates were skipped or repeated");
+
+    gdbot::Search exhaustive(3, false, false);
+    size_t count = 0;
+    do { run(exhaustive, 3); ++count; } while (exhaustive.advance());
+    check(count == 8, "automatic robot handling changed exhaustive enumeration");
+}
+
 void checkCompletionSuccessors() {
     std::string initial = "001001000100000001010101010";
     std::vector<uint8_t> pattern;
@@ -567,6 +636,7 @@ int main() {
     checkDeathBacktracking();
     checkCompletionSuccessors();
     checkWaveBacktracking();
+    checkRobotBacktracking();
     checkVerificationFinish();
     checkAudioSpeed();
     checkUniqueInputs();

@@ -230,16 +230,20 @@ class $modify(BotCommands, GJBaseGameLayer) {
                         (candidate.empty() ? 0 : candidate.back());
                 } else {
                     uint8_t holdPlayers = 0;
+                    uint8_t robotPlayers = 0;
+                    uint8_t groundedPlayers = 0;
                     uint8_t modeChanges = 0;
                     for (unsigned p = 0; p < 2; ++p) {
                         auto player = p == 0 ? m_player1 : m_player2;
                         uint8_t mode = !player ? 0 : player->m_isDart ? 1 :
-                            player->m_isShip ? 2 : 0;
-                        if (mode) holdPlayers |= 1u << p;
+                            player->m_isShip ? 2 : player->m_isRobot ? 3 : 0;
+                        if (mode == 1 || mode == 2) holdPlayers |= 1u << p;
+                        if (mode == 3) robotPlayers |= 1u << p;
+                        if (player && player->m_isOnGround) groundedPlayers |= 1u << p;
                         if (mode != session.controlModes[p]) modeChanges |= 1u << p;
                         session.controlModes[p] = mode;
                     }
-                    mask = session.search->next(holdPlayers, modeChanges);
+                    mask = session.search->next(holdPlayers, modeChanges, robotPlayers, groundedPlayers);
                 }
                 session.inputs.push_back(mask);
                 session.injecting = true;

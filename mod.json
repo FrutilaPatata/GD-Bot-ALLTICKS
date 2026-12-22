@@ -22,7 +22,7 @@
         },
         "death-backtracking": {
             "type": "bool", "name": "Death backtracking",
-            "description": "Try before death and move earlier on failure. Keep prefixes that survive farther. Completions increment the pattern; deaths resume backtracking. Disable for exhaustive enumeration.",
+            "description": "Try before death and move earlier on failure. Wave/Ship grow held intervals; Robot automatically searches jump timing and duration until landing. Keep prefixes that survive farther. Completions increment the pattern; deaths resume backtracking. Disable for exhaustive enumeration.",
             "default": true
         },
         "continuous-backtracking": {
