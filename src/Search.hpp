@@ -41,6 +41,8 @@ class Search {
         bool splitParent;
         std::optional<OppositeTrial> opposite;
         bool oppositeTried = false;
+        bool probeOnly = false;
+        bool established = false;
         uint8_t heldState() const { return (mask & holdMask) ^ heldAtDeath; }
         size_t endTick() const { return (mask & holdMask) ? deathTick : clickTick + 1; }
     };
@@ -80,10 +82,25 @@ class Search {
                 ? (rescue.splitParent ? m_rescues[m_rescues.size() - 2].clickTick + 1
                                       : m_rescues[m_rescues.size() - 2].endTick()) : 0;
             firstAllowed = std::max(firstAllowed, rescue.firstTick);
+            if (rescue.opposite && !rescue.oppositeTried) {
+                // Try one opposite-state probe before changing the earlier
+                // transition. A failed probe returns to this parent.
+                auto trial = *rescue.opposite;
+                rescue.oppositeTried = true;
+                uint8_t selected = rescue.mask & rescue.holdMask & trial.holdMask;
+                uint8_t firstChoice = 1;
+                while (!(selected & firstChoice)) firstChoice <<= 1;
+                m_rescues.push_back({trial.deathTick, trial.deathTick - 1, firstChoice,
+                    trial.holdMask, trial.firstTick, trial.held, true});
+                m_rescues.back().probeOnly = true;
+                rebuildGuidedPath();
+                return true;
+            }
             if (rescue.mask + 1 < m_choices) {
                 ++rescue.mask;
                 rescue.opposite.reset();
                 rescue.oppositeTried = false;
+                rescue.established = false;
                 rebuildGuidedPath();
                 return true;
             }
@@ -92,19 +109,7 @@ class Search {
                 rescue.mask = 1;
                 rescue.opposite.reset();
                 rescue.oppositeTried = false;
-                rebuildGuidedPath();
-                return true;
-            }
-            if (rescue.opposite && !rescue.oppositeTried) {
-                // Earlier starts failed. Try the opposite continuous state
-                // before this actual death, preserving the preceding interval.
-                auto trial = *rescue.opposite;
-                rescue.oppositeTried = true;
-                uint8_t selected = rescue.mask & rescue.holdMask & trial.holdMask;
-                uint8_t firstChoice = 1;
-                while (!(selected & firstChoice)) firstChoice <<= 1;
-                m_rescues.push_back({trial.deathTick, trial.deathTick - 1, firstChoice,
-                    trial.holdMask, trial.firstTick, trial.held, true});
+                rescue.established = false;
                 rebuildGuidedPath();
                 return true;
             }
@@ -118,6 +123,15 @@ class Search {
         // input on the fatal tick (which may already be a cleanup release).
         uint8_t stateBeforeDeath = deathTick != 0 && deathTick - 1 < m_path.size()
             ? m_path[deathTick - 1] : m_previousInput;
+        if (!m_rescues.empty() && m_rescues.back().probeOnly) {
+            if (deathTick <= m_rescues.back().deathTick) {
+                m_rescues.pop_back();
+                return moveClickEarlier();
+            }
+            // A probe that survives farther becomes part of the retained prefix.
+            m_rescues.back().probeOnly = false;
+            m_rescues.back().established = true;
+        }
         size_t currentModeStart = 0;
         for (unsigned p = 0; p < 2; ++p)
             if (m_holdPlayers & (1u << p)) currentModeStart = std::max(currentModeStart, m_holdStarts[p]);
@@ -141,8 +155,12 @@ class Search {
             if (deathTick != 0 && deathTick - 1 >= firstAllowed) {
                 // Never try a rescue on the fatal tick itself. Keep earlier
                 // successful clicks and start one tick before the new death.
+                bool continuousChild = splitParent && m_holdPlayers != 0;
+                bool probe = continuousChild && !m_rescues.back().established;
+                if (continuousChild) m_rescues.back().oppositeTried = true;
                 m_rescues.push_back({deathTick, deathTick - 1, 1, m_holdPlayers, firstHoldTick,
                     uint8_t(stateBeforeDeath & m_holdPlayers), splitParent});
+                m_rescues.back().probeOnly = probe;
                 rebuildGuidedPath();
                 return true;
             }

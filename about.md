@@ -42,8 +42,10 @@ For example, `111111` becomes `111110000000...`; a released prefix becomes
 moving the transition earlier. Once it reaches a later death,
 try releasing before that new death while preserving the held prefix;
 later released-state deaths try pressing again. The state before the fatal
-tick determines the direction: 0 tries ones, 1 tries zeros; both grow earlier. Earlier-start exhaustion can
-also try an opposite-state interval to form zigzags. Gamemode transitions
+tick determines the direction: 0 tries ones, 1 tries zeros. Before moving an
+earlier transition, try one opposite-state probe: `0000111111`,
+`0000111110`, then `0001111111111` if the probe fails. A probe that gets
+farther stays in the prefix so later transitions can form zigzags. Gamemode transitions
 bound trial starts; independent P2 modes are detected separately.
 After a completion, the pattern increments
 as a binary number (base 4 with independent P2 inputs). A successor that dies

@@ -148,7 +148,7 @@ void checkWaveBacktracking() {
     };
     gdbot::Search wave(0, false, true);
     check(run(wave, 10) == "000000000", "wave baseline changed");
-    for (auto expected : {"000000001", "000000011", "000000111", "000001111"}) {
+    for (auto expected : {"000000001", "000000011", "000000010", "000000111", "000000110", "000001111", "000001110"}) {
         check(wave.advance(), "wave hold did not move earlier");
         check(run(wave, 10) == expected, "wave did not grow the held interval");
     }
@@ -157,11 +157,22 @@ void checkWaveBacktracking() {
     check(wave.advance(), "later wave death did not add a hold");
     check(run(wave, 18) == "00001111111111110", "release erased the successful wave prefix");
     check(wave.advance(), "second wave hold did not grow");
-    check(run(wave, 18) == "00001111111111100", "release did not grow earlier");
+    check(run(wave, 18) == "00011111111111111", "failed release probe did not move the earlier press");
+    auto nextCompleted = wave.path();
+    check(gdbot::incrementPattern(nextCompleted, 2), "completed wave pattern unexpectedly exhausted");
     wave.replay();
     check(wave.advance(18), "wave completion did not increment");
     run(wave, 18);
-    check(wave.path().back() == 1, "wave completion lost numeric successor");
+    check(wave.path() == nextCompleted, "wave completion lost numeric successor");
+
+    gdbot::Search alternating(0, false, true);
+    run(alternating, 6);
+    check(alternating.advance() && run(alternating, 11) == "0000111111", "wrong initial held attempt");
+    check(alternating.advance() && run(alternating, 11) == "0000111110", "opposite probe was not tried first");
+    check(alternating.advance() && run(alternating, 14) == "0001111111111", "failed probe did not advance the earlier press");
+    check(alternating.advance() && run(alternating, 20) == "0001111111110000000", "later probe failed to preserve the held prefix");
+    // This release gets past its old death and must now be retained.
+    check(alternating.advance() && run(alternating, 25) == "000111111111000000111111", "successful probe was not promoted into the prefix");
 
     // Preserve the entire prefix and carry the new state until actual death,
     // even when the attempt grows well beyond the previous fatal tick.
@@ -199,6 +210,7 @@ void checkWaveBacktracking() {
     check(mixed.advance() && run(mixed, 6, 2) == "00003", "missing combined trial");
     check(mixed.advance() && run(mixed, 6, 2) == "00010", "P1 incorrectly held like a wave");
     check(mixed.advance() && run(mixed, 6, 2) == "00022", "P2 did not hold as a wave");
+    check(mixed.advance() && run(mixed, 6, 2) == "00020", "P2 release probe changed P1");
     check(mixed.advance() && run(mixed, 6, 2) == "00032", "mixed hold extended the wrong player");
 
     gdbot::Search switched(0, false, true);
@@ -226,8 +238,8 @@ void checkWaveBacktracking() {
     release.advance(); run(release, 8); release.advance(); run(release, 7);
     release.advance(); run(release, 6); release.advance(); run(release, 11);
     check(release.advance() && run(release, 11) == "0001111110", "first zero interval missing");
-    check(release.advance() && run(release, 11) == "0001111100", "zero interval did not grow earlier");
-    check(release.advance() && run(release, 11) == "0001111000", "zero interval did not keep growing");
+    check(release.advance() && run(release, 11) == "0011111111", "failed zero probe did not move the earlier press");
+    check(release.advance() && run(release, 11) == "0011111110", "moved press did not try a new release probe");
 
     for (unsigned previousPattern : {1u, 3u}) {
         gdbot::Search beforeFatal(0, false, true);

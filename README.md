@@ -147,7 +147,19 @@ an automatic cutoff at the old fatal tick. For example, omitting the fatal tick:
 11111000000000000000
 ```
 
-Failures move the transition one tick earlier. If moving the input also shifts
+Before moving a Wave/Ship transition earlier, the search tries one opposite-state
+probe before the current death. If that probe dies without getting farther,
+it is discarded and the earlier transition moves back one tick:
+
+```text
+0000111111
+0000111110
+0001111111111
+```
+
+If the probe gets farther, it becomes part of the retained prefix; later trials
+can adjust the next transition without losing that progress.
+If moving the input also shifts
 the collision earlier, attempt lengths shrink accordingly; once the attempt
 gets farther, it retains that prefix and tries the opposite state before the
 new death:
@@ -164,14 +176,16 @@ new death:
 
 The trial switches the state immediately before the fatal tick: a preceding
 `0` tries a growing run of `1`s; a preceding `1` tries a growing run of `0`s.
-Release retries therefore move earlier too, for example `...1110`, `...1100`,
-`...1000`. The input on the fatal tick does not determine this direction.
+Release transitions can move earlier too. A failed one-off probe instead
+returns to its preceding transition, following the alternating sequence above.
+The input on the fatal tick does not determine this direction.
 
 Attempt lengths reflect the actual collision tick. Once a held attempt reaches
 a later death, the next trial releases before that new death, retaining the
 successful held prefix. Later deaths while released try pressing again. If
-earlier starts run out, the search also tries an opposite-state interval before
-the observed death, allowing press/release zigzags instead of only longer presses.
+an opposite-state probe fails, the search moves its earlier transition instead
+of repeatedly extending the failed probe. Probes that survive farther stay in
+the prefix, allowing later press/release zigzags.
 Trial starts stay after the observed gamemode entry and retain earlier rescue
 prefixes; a release may shorten an earlier hold. Detection is per player, so
 mixed independent P1/P2 modes use the appropriate input behavior. This is a

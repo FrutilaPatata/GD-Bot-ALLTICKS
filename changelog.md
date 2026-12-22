@@ -1,3 +1,10 @@
+# v0.1.10
+
+- Try one opposite-state probe before moving an earlier Wave/Ship transition.
+- Discard probes that fail without progressing farther, then move their parent transition earlier.
+- Retain probes that survive farther and adjust subsequent transitions from that prefix.
+- Added regressions for the requested alternating sequence, probe promotion and independent P2 controls.
+
 # v0.1.9
 
 - Keep Wave/Ship trial states beyond the old fatal tick from the first retry.
