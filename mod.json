@@ -3,13 +3,23 @@
     "gd": { "win": "2.2091" },
     "id": "fp.gd-bot",
     "name": "GD-Bot",
-    "version": "v0.1.6",
+    "version": "v0.1.7",
     "developer": "Leon",
     "description": "Silicate companion: searches 0% to 100% input sequences and exports verified unique SLC v3 solutions.",
     "dependencies": {
         "peony.silicate": { "version": ">=1.1.5", "required": false }
     },
     "settings": {
+        "search-speed": {
+            "type": "float", "name": "Search speed",
+            "description": "Speed multiplier, for example 0.5, 10 or 100. 0 = maximum speed your PC can achieve while keeping controls responsive.",
+            "default": 10.0, "min": 0.0
+        },
+        "hide-level": {
+            "type": "bool", "name": "Hide level during search",
+            "description": "Show only search status while the bot runs. Press Esc to pause; Resume continues the same search.",
+            "default": false
+        },
         "death-backtracking": {
             "type": "bool", "name": "Death backtracking",
             "description": "Try a click one tick before death, move it earlier on failure, and keep prefixes that survive farther. Disable for exhaustive enumeration.",
@@ -17,7 +27,7 @@
         },
         "speedhack-audio": {
             "type": "bool", "name": "Speedhack audio",
-            "description": "Speed up music and sounds with the 10x search. Restores the previous audio rate when paused or stopped. Changes pitch too.",
+            "description": "Match audio to a fixed search speed (pitch changes too). Maximum-speed mode keeps the previous audio rate. Restores audio on pause or Stop.",
             "default": true
         },
         "silicate-export": {

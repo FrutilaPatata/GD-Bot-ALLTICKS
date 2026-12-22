@@ -18,11 +18,12 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
    input assists before starting a search.
 5. Enter a **classic level in normal mode**, without a Start Pos. Open the pause
    menu and press **Start GD-Bot**.
-6. Let the bot search at **10× visual speed**. On reaching the finish, it blocks
+6. Let the bot search at your configured **Search speed** (default **10×**). On reaching the finish, it blocks
    the completion animation, resets from the beginning, and repeats the inputs.
    Only reaching the finish again with matching inputs exports that solution.
    It then continues looking for more.
-7. To stop early, open the pause menu and press **Stop GD-Bot**. Exported files
+7. Press **Esc** to pause the search, then **Resume** to continue the same attempt.
+   To stop early, open the pause menu and press **Stop GD-Bot**. Exported files
    are kept and the pause menu stays open. **Start GD-Bot** and **Stop GD-Bot**
    are separate controls: Stop never starts another search or resets the attempt.
    The search position is not saved for resuming later.
@@ -32,8 +33,10 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 
 | Setting | What it does |
 | --- | --- |
+| **Search speed** | Any non-negative multiplier, including fractions such as `0.5`. Default `10`; use `100` for a 100× target, or **`0` for maximum speed your PC can achieve**. |
+| **Hide level during search** | Show only search status instead of rendering the level. Independent of speed; disabled by default. Esc opens the normal pause menu. |
 | **Death backtracking** | Enabled by default. Try a click one tick before death, move it backwards on failure, and keep prefixes that survive farther. Disable it to use exhaustive enumeration. |
-| **Speedhack audio** | Speeds up music and sounds with the 10× search. Enabled by default. Pitch changes too; the previous audio rate is restored when paused or stopped. |
+| **Speedhack audio** | Speeds up music and sounds with a fixed search multiplier. Maximum-speed mode leaves audio at its previous rate. Enabled by default. Pitch changes too; the previous audio rate is restored when paused or stopped. |
 | **Export to Silicate** | Saves directly to Silicate's replay folder when it is loaded. Enabled by default; otherwise uses GD-Bot's own folder. |
 | **Maximum ticks per attempt** | **0 = automatic finish detection, with no tick limit** (the default). An attempt runs until death or the start of the finish animation. Positive values impose a limit at 240 TPS; for example, 14400 ticks covers 60 seconds. |
 | **Maximum attempts** | Limits search attempts. **0 means unlimited** and is the default. Verification runs do not count as new search attempts. |
@@ -164,22 +167,34 @@ values remain available as an optional time limit.
 With no tick limit, an attempt that stays alive forever without reaching the
 finish can keep running. Use **Stop GD-Bot** or a positive tick limit for such levels.
 
-### 10× search speed
+### Search speed and hidden view
 
-During an active search and its verification runs, GD-Bot advances ten ordinary
-game updates per rendered frame. Each update keeps its original delta, and
-physics inputs and SLC exports remain at **240 TPS**. The level is displayed
-at a target **10× speed**; actual throughput depends on your hardware and other
-mods. **Speedhack audio** accelerates the audio too, with a corresponding pitch
-change. Disable it to keep audio at its normal rate. The previous audio pitch
-is restored on pause, Stop, completion and exit, and reapplied on resume while
-a search remains active.
-Pause menus, other levels, and normal play keep their usual update rate. The
-extra updates stop as soon as the search stops or the level is paused.
+**Search speed** accepts any finite non-negative multiplier. For example, `0.5`
+is half speed, `10` is the default, and `100` targets 100×. Set it to **`0`**
+to run as fast as your PC can simulate. Enable **Hide level during search**
+to replace the level with a status screen showing attempts, input ticks and
+unique exports. These settings apply when starting a new search.
+
+Search and verification run ordinary game updates with native **240 TPS**
+physics; replay timing stays at 240 TPS regardless of the speed setting.
+Work is split into bounded CPU batches so controls remain responsive.
+Actual throughput depends on hardware, the level and other mods; a configured
+multiplier is a target, not a guaranteed measured rate. Hidden mode skips the
+level's rendering, but still simulates the level normally.
+
+**Esc** pauses both the search and verification without discarding the current
+attempt or input sequence. **Resume** continues that same search and restores
+held inputs if the game released them while pausing. Paused wall time is not
+simulated as catch-up work. **Stop GD-Bot** ends the search instead.
+
+**Speedhack audio** applies the configured fixed multiplier to music and sounds,
+including pitch, when supported by the audio engine. Maximum-speed mode (`0`)
+keeps the previous audio rate because it has no fixed multiplier. Audio pitch
+is restored on pause, Stop, completion and exit. Normal play keeps its usual rate.
 
 The mod uses test mode during a search, suppresses normal completion saving,
 and blocks manual button inputs. Manual Stop releases the buttons, cancels a
-pending bot restart and immediately disables 10× acceleration. The current
+pending bot restart and immediately disables search acceleration. The current
 assisted attempt remains in test mode until the next level reset, which
 restores the previous test-mode state. Starting another search requires
 pressing the separate **Start GD-Bot** button.
@@ -233,6 +248,8 @@ finite terminal trees, and continued execution beyond the previous default limit
 Death-backtracking tests reproduce the example sequence, preserve successful
 prefixes, backtrack exhausted child clicks, cycle P2 masks and solve a two-hazard
 toy level without changing the exhaustive-mode tests.
+Pacing tests cover fractional, 10×, 100× and unlimited rates, invalid values,
+and pause/resume without accumulated catch-up work or lost verification inputs.
 
 The Windows build and core tests passed in
 [GitHub Actions](https://github.com/FrutilaPatata/GD-Bot-ALLTICKS/actions/runs/51096821808).

@@ -8,6 +8,7 @@
 #include "InputTrace.hpp"
 #include "AudioSpeed.hpp"
 #include "Verification.hpp"
+#include "SearchPacing.hpp"
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -21,6 +22,7 @@ struct Session {
     std::unique_ptr<gdbot::Search> search;
     std::vector<uint8_t> inputs;
     gdbot::Verification verification;
+    gdbot::SearchPacing pacing;
     std::filesystem::path outputDirectory;
     std::filesystem::path differenceReport;
     gdbot::UniqueInputs uniqueInputs;
@@ -44,15 +46,46 @@ struct Session {
     bool silicateExport = false;
     bool speedhackAudio = true;
     bool audioFailed = false;
+    bool hideLevel = false;
+    bool resyncHeld = false;
 } session;
 gdbot::AudioSpeed<FMOD::ChannelGroup> searchAudio;
+Ref<CCLayerColor> hiddenScreen;
+Ref<CCLabelBMFont> hiddenStatus;
+
+bool searchPaused() {
+    return session.owner && (session.pacing.paused() || session.owner->m_isPaused);
+}
+
+void clearHiddenView() {
+    hiddenStatus = nullptr;
+    hiddenScreen = nullptr;
+}
+
+void drawHiddenStatus() {
+    auto size = CCDirector::sharedDirector()->getWinSize();
+    if (!hiddenScreen) {
+        hiddenScreen = CCLayerColor::create({0, 0, 0, 255}, size.width, size.height);
+        hiddenStatus = CCLabelBMFont::create("", "bigFont.fnt");
+        hiddenStatus->setScale(0.45f);
+        hiddenStatus->setAlignment(kCCTextAlignmentCenter);
+        hiddenScreen->addChild(hiddenStatus);
+    }
+    hiddenScreen->setContentSize(size);
+    hiddenStatus->setPosition({size.width / 2, size.height / 2});
+    auto speed = session.pacing.maximum() ? std::string("Maximum") : fmt::format("{}x", session.pacing.speed());
+    auto text = fmt::format("GD-Bot - Hidden search\nTarget speed: {}\nAttempt: {}  |  Input ticks: {}\nUnique exports: {}\nPress Esc to pause - Resume continues",
+        speed, session.attempt, session.inputs.size(), session.exported);
+    hiddenStatus->setString(text.c_str());
+    hiddenScreen->visit();
+}
 
 void restoreSearchAudio() {
     if (!searchAudio.restore()) log::warn("Could not restore the previous audio pitch");
 }
 
 void syncSearchAudio(bool running) {
-    if (!running || !session.speedhackAudio || session.audioFailed) {
+    if (!running || !session.speedhackAudio || session.audioFailed || session.pacing.maximum()) {
         restoreSearchAudio();
         return;
     }
@@ -60,7 +93,7 @@ void syncSearchAudio(bool running) {
     FMOD::ChannelGroup* master = nullptr;
     if (!engine || !engine->m_system ||
         engine->m_system->getMasterChannelGroup(&master) != FMOD_OK ||
-        !searchAudio.apply(master, 10.f)) {
+        !searchAudio.apply(master, static_cast<float>(session.pacing.speed()))) {
         session.audioFailed = true;
         restoreSearchAudio();
         log::warn("Speedhack audio could not be enabled");
@@ -94,6 +127,7 @@ void restartAttempt() {
 
 void stop(std::string const& message, bool resetAttempt = true) {
     session.active = false;
+    clearHiddenView();
     restoreSearchAudio();
     releaseButtons();
     session.pendingReset = resetAttempt;
@@ -108,22 +142,48 @@ void stop(std::string const& message, bool resetAttempt = true) {
 }
 
 class $modify(BotCommands, GJBaseGameLayer) {
+    void visit() {
+        if (session.active && static_cast<GJBaseGameLayer*>(this) == session.owner &&
+            session.hideLevel && !searchPaused()) {
+            drawHiddenStatus();
+            return;
+        }
+        GJBaseGameLayer::visit();
+    }
+
     void update(float dt) {
         auto searching = [this] {
             return session.active && static_cast<GJBaseGameLayer*>(this) == session.owner
-                && !session.resetting && !session.owner->m_isPaused;
+                && !session.resetting && !searchPaused();
         };
         bool ours = static_cast<GJBaseGameLayer*>(this) == session.owner;
-        if (ours) syncSearchAudio(searching());
-        auto passes = searching() ? 10u : 1u;
-        for (unsigned pass = 0; pass < passes; ++pass) {
-            if (pass != 0 && !searching()) break;
-            // Advance more ordinary frames instead of multiplying dt. The
-            // game's physics subdivision and exported 240 TPS stay unchanged.
+        if (!ours || !session.active || session.resetting) {
             GJBaseGameLayer::update(dt);
+            return;
+        }
+        if (searchPaused()) {
+            restoreSearchAudio();
+            return;
+        }
+        if (!session.pacing.beginFrame(dt)) {
+            restoreSearchAudio();
+            return;
+        }
+        if (session.pendingReset) {
+            cancelDelayedRestart();
+            restartAttempt();
+        }
+        if (!searching()) return;
+        syncSearchAudio(true);
+        // Bound individual batches and yield to input/rendering regularly,
+        // including in maximum-speed mode. Physics still uses native 240 TPS.
+        auto stepDt = std::min(dt, 1.f / 30.f);
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(20);
+        while (searching() && session.pacing.takeUpdate(stepDt)) {
+            GJBaseGameLayer::update(stepDt);
             // checkForEnd can run after the final processCommands in a batch.
             // Give that update a chance to report the finish before timing out.
-            if (session.owner == static_cast<GJBaseGameLayer*>(this) && session.active && !session.resetting &&
+            if (session.owner == static_cast<GJBaseGameLayer*>(this) && session.active && !searchPaused() && !session.resetting &&
                 !session.pendingReset && session.verification.replaying() && !session.inputs.empty() &&
                 session.inputs.size() >= session.verification.solution().size()) {
                 log::warn("Verification update ended without reaching the finish: expected {} input ticks, replayed {}, progress {}",
@@ -132,10 +192,11 @@ class $modify(BotCommands, GJBaseGameLayer) {
             }
             // A finish may occur inside a physics tick. Complete that entire
             // update before restarting; postUpdate is still inside the batch.
-            if (session.owner == static_cast<GJBaseGameLayer*>(this) && !session.resetting && session.pendingReset) {
+            if (session.owner == static_cast<GJBaseGameLayer*>(this) && !searchPaused() && !session.resetting && session.pendingReset) {
                 cancelDelayedRestart();
                 restartAttempt();
             }
+            if (std::chrono::steady_clock::now() >= deadline) break;
         }
         if (ours) syncSearchAudio(searching());
     }
@@ -146,6 +207,7 @@ class $modify(BotCommands, GJBaseGameLayer) {
     }
 
     void processCommands(float dt, bool halfTick, bool lastTick) {
+        if (session.active && static_cast<GJBaseGameLayer*>(this) == session.owner && searchPaused()) return;
         if (session.active && static_cast<GJBaseGameLayer*>(this) == session.owner && !session.resetting && !session.pendingReset && !session.failed) {
             // Fixed TPS is part of the exported replay contract. Reject other
             // timing instead of silently writing a replay with incorrect frames.
@@ -171,11 +233,21 @@ class $modify(BotCommands, GJBaseGameLayer) {
                 session.injecting = true;
                 for (unsigned p = 0; p < 2; ++p) {
                     unsigned bit = 1u << p;
-                    if ((session.held & bit) != (mask & bit))
+                    bool needsSync = false;
+                    if (session.resyncHeld) {
+                        auto player = p == 0 ? m_player1 : m_player2;
+                        if (player) {
+                            auto holding = player->m_holdingButtons.find(1);
+                            bool actual = holding != player->m_holdingButtons.end() && holding->second;
+                            needsSync = actual != ((mask & bit) != 0);
+                        }
+                    }
+                    if (needsSync || (session.held & bit) != (mask & bit))
                         GJBaseGameLayer::handleButton((mask & bit) != 0, 1, p == 0);
                 }
                 session.injecting = false;
                 session.held = mask;
+                session.resyncHeld = false;
             }
         }
         GJBaseGameLayer::processCommands(dt, halfTick, lastTick);
@@ -183,6 +255,27 @@ class $modify(BotCommands, GJBaseGameLayer) {
 };
 
 class $modify(BotPlayLayer, PlayLayer) {
+    void pauseGame(bool unfocused) {
+        bool ours = session.owner == this && session.active;
+        if (ours) {
+            session.pacing.pause();
+            restoreSearchAudio();
+            cancelDelayedRestart();
+        }
+        PlayLayer::pauseGame(unfocused);
+        if (ours && !m_isPaused && session.active) session.pacing.resume();
+    }
+
+    void resume() {
+        bool resumeSearch = session.owner == this && session.active && searchPaused();
+        if (resumeSearch) session.pacing.pause();
+        PlayLayer::resume();
+        if (resumeSearch && session.active) {
+            session.pacing.resume();
+            session.resyncHeld = true;
+        }
+    }
+
     void resetLevel() {
         bool ours = session.owner == this;
         if (ours && session.active && (session.failed || session.completed)) {
@@ -217,6 +310,7 @@ class $modify(BotPlayLayer, PlayLayer) {
             session.hitTickLimit = false;
             session.completed = false;
             session.inputs.clear();
+            session.resyncHeld = false;
             if (session.active) {
                 session.search->replay();
                 session.verification.onReset();
@@ -248,7 +342,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         PlayLayer::destroyPlayer(player, object);
-        if (session.owner == this && session.active && !session.pendingReset && player->m_isDead) {
+        if (session.owner == this && session.active && !searchPaused() && !session.pendingReset && player->m_isDead) {
             if (session.verification.replaying()) {
                 stop("GD-Bot: solution died during verification");
                 return;
@@ -275,6 +369,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void handleBotFinish() {
         if (session.owner != this || !session.active) return;
+        if (searchPaused()) return;
         if (session.failed || session.pendingReset) return;
         if (!session.verification.replaying()) {
             if (session.uniqueInputs.contains(gdbot::inputTrace(session.inputs))) {
@@ -341,6 +436,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (session.owner == this) {
+            clearHiddenView();
             restoreSearchAudio();
             session.active = false;
             releaseButtons();
@@ -351,6 +447,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void onExit() {
         if (session.owner == this) {
+            clearHiddenView();
             restoreSearchAudio();
             session = Session{};
         }
@@ -360,6 +457,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
 class $modify(BotPauseLayer, PauseLayer) {
     void customSetup() {
+        if (session.owner == PlayLayer::get() && session.active) session.pacing.pause();
         restoreSearchAudio();
         PauseLayer::customSetup();
         addBotControls();
@@ -402,6 +500,11 @@ class $modify(BotPauseLayer, PauseLayer) {
         if (session.active) return;
         auto play = PlayLayer::get();
         if (!play) return;
+        auto speed = Mod::get()->getSettingValue<double>("search-speed");
+        if (!std::isfinite(speed) || speed < 0.0) {
+            FLAlertLayer::create("GD-Bot", "Search speed must be finite and non-negative. Use 0 for maximum speed.", "OK")->show();
+            return;
+        }
         if (play->m_isPlatformer || play->m_isPracticeMode || play->m_startPosObject) {
             FLAlertLayer::create("GD-Bot", "Use a classic level in normal mode without a Start Pos.", "OK")->show();
             return;
@@ -409,8 +512,11 @@ class $modify(BotPauseLayer, PauseLayer) {
         bool originalTestMode = session.owner == play && session.restoreTestMode
             ? session.savedTestMode : play->m_isTestMode;
         restoreSearchAudio();
+        clearHiddenView();
         session = Session{};
         session.owner = play;
+        session.pacing.setSpeed(speed);
+        session.hideLevel = Mod::get()->getSettingValue<bool>("hide-level");
         session.levelName = play->m_level->m_levelName;
         session.savedTestMode = originalTestMode;
         session.speedhackAudio = Mod::get()->getSettingValue<bool>("speedhack-audio");
@@ -439,6 +545,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         log::info("Replay export directory: {}", session.outputDirectory.string());
         log::info("Input difference report: {}", session.differenceReport.string());
         log::info("Search strategy: {}", session.search->deathBacktracking() ? "death backtracking" : "exhaustive");
+        log::info("Search speed: {} (0 = maximum); hidden: {}", speed, session.hideLevel);
         session.active = true;
         play->m_isTestMode = true;
         // All attempts must reset under the same unpaused conditions, including

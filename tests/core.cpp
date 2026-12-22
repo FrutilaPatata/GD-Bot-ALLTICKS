@@ -3,6 +3,7 @@
 #include "InputTrace.hpp"
 #include "AudioSpeed.hpp"
 #include "Verification.hpp"
+#include "SearchPacing.hpp"
 #include <iostream>
 #include <functional>
 #include <set>
@@ -11,6 +12,49 @@
 
 void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkSearchPacing() {
+    for (double speed : {0.5, 2.5, 10.0, 100.0}) {
+        gdbot::SearchPacing pacing;
+        pacing.setSpeed(speed);
+        size_t updates = 0;
+        for (int frame = 0; frame < 120; ++frame) {
+            check(pacing.beginFrame(1.0 / 60.0), "valid frame rejected");
+            while (pacing.takeUpdate(1.0 / 60.0)) ++updates;
+        }
+        check(updates == size_t(120 * speed), "speed changed simulated duration");
+    }
+    gdbot::SearchPacing pacing;
+    pacing.setSpeed(0);
+    check(pacing.maximum() && pacing.beginFrame(1.0 / 60.0), "maximum mode not enabled");
+    for (int i = 0; i < 10000; ++i)
+        check(pacing.takeUpdate(1.0 / 60.0), "maximum mode imposed a speed cap");
+    gdbot::Search search(0, false);
+    auto first = search.next();
+    std::vector<uint8_t> inputs{first};
+    gdbot::Verification verification;
+    check(verification.finish(inputs) == gdbot::FinishResult::NeedsReplay, "candidate not captured");
+    pacing.pause();
+    check(!pacing.beginFrame(3600) && !pacing.takeUpdate(1.0 / 60.0), "paused simulation advanced");
+    check(verification.solution() == inputs, "pause lost verification inputs");
+    pacing.resume();
+    check(!pacing.beginFrame(3600), "resume consumed paused wall time");
+    check(pacing.beginFrame(1.0 / 60.0) && pacing.takeUpdate(1.0 / 60.0), "maximum mode did not resume");
+    check(search.next() == 0 && verification.solution() == inputs, "resume restarted the search");
+    pacing.setSpeed(10);
+    check(pacing.beginFrame(1) && pacing.takeUpdate(0.01), "credit was not added");
+    pacing.pause(); pacing.resume();
+    check(!pacing.beginFrame(60) && !pacing.takeUpdate(0.01), "pause retained old simulation debt");
+    check(pacing.beginFrame(0.01), "normal frame rejected after resume");
+    size_t updates = 0;
+    while (pacing.takeUpdate(0.01)) ++updates;
+    check(updates == 10, "resume created catch-up updates");
+    for (double invalid : {-1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        bool rejected = false;
+        try { pacing.setSpeed(invalid); } catch (std::invalid_argument const&) { rejected = true; }
+        check(rejected, "invalid speed accepted");
+    }
 }
 
 void checkDeathBacktracking() {
@@ -260,6 +304,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
 }
 
 int main() {
+    checkSearchPacing();
     checkDeathBacktracking();
     checkVerificationFinish();
     checkAudioSpeed();

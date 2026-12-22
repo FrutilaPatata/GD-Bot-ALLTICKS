@@ -17,10 +17,14 @@ as an SLC v3 replay. Includes optional file-based integration with
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
    and press **Start GD-Bot**.
-7. The search runs at **10× visual speed**, while inputs and exported replays
+7. Set **Search speed** to `100` for a 100× target, any other multiplier
+   (including fractions), or **`0` for maximum PC speed**. The default is `10`.
+   Enable **Hide level during search** to show only search status.
+   Inputs and exported replays
    remain at **240 TPS**. At the finish, the bot blocks the end animation,
    restarts from zero and replays the inputs. It exports only after reaching
    the finish again with matching inputs, then keeps searching.
+   Press **Esc** to pause and **Resume** to continue the same search.
    Press the separate **Stop GD-Bot** button in pause to stop early. It stays
    paused, cancels pending bot restarts and never starts a new search.
 8. After stopping or finishing, open Silicate's replay menu to load an export.
@@ -61,7 +65,11 @@ are unsupported. In-game behavior still needs validation.
 An automatic attempt that never dies or reaches the finish can keep running;
 use Stop or a positive tick limit in that case.
 
-10× speed applies only while searching and verifying. Actual speed depends on
-hardware performance. **Speedhack audio** also accelerates music and sounds,
-including their pitch. Its previous audio rate is restored on pause, Stop,
-completion and exit. Pause menus and normal play use their usual update rate.
+Search speed applies while searching and verifying. Actual speed depends on
+hardware performance; bounded CPU batches keep controls responsive. Hidden mode
+skips level rendering while keeping the simulation active. Pause preserves the
+attempt and verification inputs; Resume does not simulate paused wall time.
+**Speedhack audio** applies a fixed speed multiplier to music and sounds,
+including pitch, when the audio engine supports it. With speed `0`, audio keeps
+its previous rate. The previous audio pitch is restored on pause, Stop,
+completion and exit. Pause menus and normal play keep their usual update rate.

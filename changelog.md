@@ -1,3 +1,13 @@
+# v0.1.7
+
+- Added configurable Search speed: fractional multipliers, 100×, or 0 for maximum PC speed.
+- Added Hide level during search with a status screen and normal pause access.
+- Pause now suspends search and verification; Resume keeps the same attempt and inputs.
+- Resynchronize held buttons after resume and discard paused wall time.
+- Bound simulation batches to keep controls responsive at high and unlimited speeds.
+- Apply Speedhack audio at fixed multipliers; maximum-speed mode keeps the previous audio rate.
+- Added pacing and pause/resume regression tests and updated the English guides.
+
 # v0.1.6
 
 - Added Death backtracking as the default strategy: try the tick before death,
