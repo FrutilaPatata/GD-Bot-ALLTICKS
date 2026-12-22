@@ -17,6 +17,7 @@ struct Session {
     std::vector<uint8_t> inputs;
     std::vector<uint8_t> solution;
     std::filesystem::path outputDirectory;
+    std::string levelName;
     uint64_t exported = 0;
     uint64_t attempt = 1;
     uint64_t maxAttempts = 0;
@@ -46,7 +47,7 @@ void stop(std::string const& message) {
     session.pendingReset = true;
     session.failed = false;
     log::info("GD-Bot: {}", message);
-    Notification::create(fmt::format("{} ({} exportadas)", message, session.exported), NotificationIcon::Info, 6.f)->show();
+    Notification::create(fmt::format("{} ({} exported)", message, session.exported), NotificationIcon::Info, 6.f)->show();
 }
 }
 
@@ -61,9 +62,9 @@ class $modify(BotCommands, GJBaseGameLayer) {
             // Fixed TPS is part of the exported replay contract. Reject other
             // timing instead of silently writing a replay with incorrect frames.
             if (halfTick || !std::isfinite(dt) || std::abs(dt - 1.f / 240.f) > 0.00001f) {
-                stop("GD-Bot: se requieren 240 TPS sin half ticks");
+                stop("GD-Bot: requires 240 TPS without half ticks");
             } else if (session.verifying && session.inputs.size() >= session.solution.size()) {
-                stop("GD-Bot: la solucion no se reprodujo");
+                stop("GD-Bot: solution could not be reproduced");
             } else if (!session.verifying && session.search->atLimit()) {
                 session.failed = true;
                 session.pendingReset = true;
@@ -88,10 +89,14 @@ class $modify(BotPlayLayer, PlayLayer) {
     void resetLevel() {
         bool ours = session.owner == this;
         if (ours && session.active && (session.failed || session.completed)) {
-            if (session.maxAttempts != 0 && session.attempt >= session.maxAttempts) {
-                stop("GD-Bot: limite de intentos alcanzado");
-            } else if (!(session.completed ? session.search->advance(session.solution.size()) : session.search->advance())) {
-                stop("GD-Bot: todas las secuencias del horizonte agotadas");
+            bool more = session.completed ? session.search->advance(session.solution.size()) : session.search->advance();
+            if (!more) {
+                stop("GD-Bot: Done!");
+                FLAlertLayer::create("GD-Bot: Done!", fmt::format(
+                    "All input sequences within the configured tick limit have been checked. "
+                    "{} replay(s) exported.", session.exported), "OK")->show();
+            } else if (session.maxAttempts != 0 && session.attempt >= session.maxAttempts) {
+                stop("GD-Bot: attempt limit reached; search incomplete");
             } else {
                 ++session.attempt;
                 session.verifying = false;
@@ -123,7 +128,7 @@ class $modify(BotPlayLayer, PlayLayer) {
         PlayLayer::destroyPlayer(player, object);
         if (session.owner == this && session.active && !session.pendingReset && player->m_isDead) {
             if (session.verifying) {
-                stop("GD-Bot: la solucion murio al verificarla");
+                stop("GD-Bot: solution died during verification");
                 return;
             }
             session.failed = true;
@@ -151,24 +156,25 @@ class $modify(BotPlayLayer, PlayLayer) {
             session.solution = session.inputs;
             session.verifying = true;
             session.pendingReset = true;
-            Notification::create("GD-Bot: verificando solucion...", NotificationIcon::Info)->show();
+            Notification::create("GD-Bot: verifying solution...", NotificationIcon::Info)->show();
             return;
         }
         if (session.inputs != session.solution) {
-            stop("GD-Bot: el completado cambio al verificarlo");
+            stop("GD-Bot: completion changed during verification");
             return;
         }
         try {
-            auto path = session.outputDirectory / fmt::format("solution-{:08}.slc", session.exported + 1);
+            auto path = session.outputDirectory / std::filesystem::u8path(
+                gdbot::replayFileName(session.levelName, session.exported + 1));
             gdbot::saveReplay(path, session.inputs);
             ++session.exported;
-            log::info("Replay SLC guardado en {}", path.string());
-            Notification::create(fmt::format("GD-Bot: {} exportadas, buscando mas...", session.exported), NotificationIcon::Info)->show();
+            log::info("SLC replay saved to {}", path.string());
+            Notification::create(fmt::format("GD-Bot: {} exported, searching for more...", session.exported), NotificationIcon::Info)->show();
             session.completed = true;
             session.pendingReset = true;
         } catch (std::exception const& error) {
-            log::error("No se pudo exportar SLC: {}", error.what());
-            stop("GD-Bot: error al guardar; revisa el log");
+            log::error("Could not export SLC: {}", error.what());
+            stop("GD-Bot: export failed; check the log");
         }
         // Keep this attempt in test mode until reset; don't submit completion.
     }
@@ -194,7 +200,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         auto menu = CCMenu::create();
         menu->setPosition({0, 0});
         menu->setID("gd-bot-menu");
-        auto label = ButtonSprite::create(session.active ? "Detener GD-Bot" : "Iniciar GD-Bot");
+        auto label = ButtonSprite::create(session.active ? "Stop GD-Bot" : "Start GD-Bot");
         auto button = CCMenuItemSpriteExtra::create(label, this, menu_selector(BotPauseLayer::onBot));
         auto size = CCDirector::sharedDirector()->getWinSize();
         button->setPosition({size.width / 2, 28});
@@ -207,16 +213,17 @@ class $modify(BotPauseLayer, PauseLayer) {
         auto play = PlayLayer::get();
         if (!play) return;
         if (session.active) {
-            stop("GD-Bot detenido");
+            stop("GD-Bot stopped");
             onResume(nullptr);
             return;
         }
         if (play->m_isPlatformer || play->m_isPracticeMode || play->m_startPosObject) {
-            FLAlertLayer::create("GD-Bot", "Usa un nivel clasico en modo normal, sin Start Pos.", "OK")->show();
+            FLAlertLayer::create("GD-Bot", "Use a classic level in normal mode without a Start Pos.", "OK")->show();
             return;
         }
         session = Session{};
         session.owner = play;
+        session.levelName = play->m_level->m_levelName;
         session.savedTestMode = play->m_isTestMode;
         session.restoreTestMode = true;
         session.search = std::make_unique<gdbot::Search>(
@@ -232,6 +239,6 @@ class $modify(BotPauseLayer, PauseLayer) {
         // A full restart ensures no start-position/checkpoint state is reused.
         play->fullReset();
         onResume(nullptr);
-        Notification::create("GD-Bot: buscando...", NotificationIcon::Info)->show();
+        Notification::create("GD-Bot: searching...", NotificationIcon::Info)->show();
     }
 };

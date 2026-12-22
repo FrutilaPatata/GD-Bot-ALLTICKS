@@ -8,18 +8,23 @@ en **SLC v3**, el formato publicado por [Silicate Bot](https://github.com/silica
 ## Uso
 
 1. Compila e instala `fp.gd-bot.geode` en `Geometry Dash/geode/mods/`.
-2. En los ajustes de GD-Bot configura un horizonte suficientemente largo para
-   completar el nivel. Deja el limite de intentos en **0** para no limitar la busqueda.
-3. Entra a un nivel clasico, abre pausa y pulsa **Iniciar GD-Bot**.
+2. En los ajustes de GD-Bot configura **Maximum ticks per attempt** para cubrir
+   el nivel. Deja **Maximum attempts** en **0** para no limitar la busqueda.
+   Para P2 independiente activa **Independent player 2 inputs**.
+3. Entra a un nivel clasico, abre pausa y pulsa **Start GD-Bot**.
 4. El bot reinicia desde el principio, ensaya entradas y vuelve a empezar al morir.
 5. Cada vez que completa el nivel, repite esa solucion para verificarla, la
    exporta y sigue probando otras secuencias. No se detiene en la primera.
 6. Termina al agotar el arbol del horizonte, alcanzar el limite de intentos
-   (si lo configuraste), o al pulsar **Detener GD-Bot** desde pausa.
+   (si lo configuraste), o al pulsar **Stop GD-Bot** desde pausa. Solo cuando
+   agota todas las combinaciones del horizonte muestra **GD-Bot: Done!**, con
+   el numero de archivos exportados. Alcanzar el limite de intentos indica que
+   la busqueda esta incompleta.
 
 Cada busqueda guarda sus archivos en `replays/level-ID-FECHA/`, dentro de la
-carpeta de guardado del mod, con nombres `solution-00000001.slc`,
-`solution-00000002.slc`, etc. Cada archivo contiene una secuencia completa y
+carpeta de guardado del mod, con nombres `Nombre del nivel #1.slc`,
+`Nombre del nivel #2.slc`, etc. Los caracteres que Windows no admite en nombres
+de archivo se sustituyen por `_`. Cada archivo contiene una secuencia completa y
 verificada del 0% al 100%. Abre la carpeta de guardado desde la ficha del mod
 en Geode. El log tambien muestra cada ruta completa. Las notificaciones
 indican cuantas soluciones se han exportado.

@@ -5,20 +5,21 @@
     "name": "GD-Bot",
     "version": "v0.1.0",
     "developer": "Leon",
-    "description": "Explora secuencias de 0% a 100% y exporta cada solucion en SLC v3.",
+    "description": "Explores 0% to 100% input sequences and exports every solution as SLC v3.",
     "settings": {
         "max-ticks": {
-            "type": "int", "name": "Maximo de ticks por intento",
+            "type": "int", "name": "Maximum ticks per attempt",
+            "description": "Search horizon at 240 TPS. Increase it to cover the entire level.",
             "default": 2400, "min": 1, "max": 240000
         },
         "max-attempts": {
-            "type": "int", "name": "Maximo de intentos",
-            "description": "0 = sin limite de intentos. Sigue buscando despues de cada solucion.",
+            "type": "int", "name": "Maximum attempts",
+            "description": "0 = unlimited attempts. Keep searching after each solution.",
             "default": 0, "min": 0, "max": 100000000
         },
         "two-players": {
-            "type": "bool", "name": "Explorar clics independientes de P2",
-            "description": "Activalo para niveles clasicos de dos jugadores.",
+            "type": "bool", "name": "Independent player 2 inputs",
+            "description": "Enable for classic two-player levels.",
             "default": false
         }
     }

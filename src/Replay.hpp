@@ -10,10 +10,24 @@
 #include <fstream>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 
 namespace slc3 = slc::v3;
 
 namespace gdbot {
+inline std::string replayFileName(std::string_view levelName, uint64_t index) {
+    std::string name(levelName);
+    // Windows forbids these characters in filenames. Keep Unicode bytes intact.
+    for (char& character : name) {
+        if (static_cast<unsigned char>(character) < 32 ||
+            std::string_view("<>:\"/\\|?*").find(character) != std::string_view::npos)
+            character = '_';
+    }
+    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+    if (name.empty()) name = "Unnamed Level";
+    return name + " #" + std::to_string(index) + ".slc";
+}
+
 inline slc3::Replay<> makeReplay(std::span<uint8_t const> inputs) {
     slc3::Replay<> replay{};
     replay.m_meta = {};
