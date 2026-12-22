@@ -144,6 +144,30 @@ For example, showing the ticks before the fatal tick:
 00010000010
 ```
 
+For click-based modes such as Cube, exhausting the later click moves the
+earlier click back, rather than restarting the same later-click sweep:
+
+```text
+0000100000
+0000100001
+0000100010
+0000100100
+0000101000
+0000110000
+0001000000
+0001000001
+0001000010
+0001000100
+0001001000
+```
+
+The standalone `0001000000` attempt checks the changed earlier prefix before
+adding the next click. This is already part of the search; a regression test
+checks all 41 branches of a small two-click scenario for duplicates, omissions
+and termination, with the Wave/Ship option either on or off. This simulation
+does not validate actual Time Machine gameplay or rule out resets/timing issues
+in a running game.
+
 **Death backtracking** detects Wave and Ship per player, even with
 **Continuous Wave/Ship backtracking** off. In this default basic behavior,
 move the hold start one tick earlier on each failure, keeping its end at the

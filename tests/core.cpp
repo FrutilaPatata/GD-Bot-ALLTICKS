@@ -137,6 +137,52 @@ void checkDeathBacktracking() {
     check(won && attempts == 6, "guided search did not keep the two successful clicks");
 }
 
+void checkCubeParentSweep() {
+    // Cube, with no hold-mode flags. The first click permits a later death;
+    // every placement of the second click fails, forcing a carry to its parent.
+    for (bool advanced : {false, true}) {
+        gdbot::Search search(0, false, true, advanced);
+        std::set<std::string> seen;
+        std::vector<std::string> order;
+        bool more;
+        do {
+            search.replay(); // Match the game's reset before each attempt.
+            size_t ticks = order.empty() ? 6 : 11;
+            std::string input;
+            for (size_t tick = 0; tick < ticks; ++tick) {
+                auto mask = search.next();
+                if (tick + 1 < ticks) input += char('0' + mask);
+            }
+            check(seen.insert(input).second, "Cube backtracking repeated an exhausted input branch");
+            order.push_back(input);
+            check(order.size() <= 41, "Cube parent/child sweep failed to terminate");
+            more = search.advance();
+        } while (more);
+        std::vector<std::string> prefix{
+            "00000", "0000100000", "0000100001", "0000100010",
+            "0000100100", "0000101000", "0000110000", "0001000000",
+            "0001000001", "0001000010", "0001000100", "0001001000"
+        };
+        check(order.size() >= prefix.size() && std::equal(prefix.begin(), prefix.end(), order.begin()),
+            "Cube sweep did not advance the earlier click after exhausting the later click");
+        // Independent expected branches: five first-click positions; each
+        // alone, and with every possible strictly later second click.
+        std::set<std::string> expected{"00000"};
+        for (size_t first = 0; first < 5; ++first) {
+            std::string input(10, '0');
+            input[first] = '1';
+            expected.insert(input);
+            for (size_t second = first + 1; second < 10; ++second) {
+                auto pair = input;
+                pair[second] = '1';
+                expected.insert(pair);
+            }
+        }
+        check(seen == expected && order.size() == 41,
+            "Cube parent/child traversal missed, invented or repeated branches");
+    }
+}
+
 void checkWaveBacktracking() {
     auto run = [](gdbot::Search& search, size_t ticks, uint8_t wave = 1, size_t waveStart = 0) {
         std::string safe;
@@ -634,6 +680,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
 int main() {
     checkSearchPacing();
     checkDeathBacktracking();
+    checkCubeParentSweep();
     checkCompletionSuccessors();
     checkWaveBacktracking();
     checkRobotBacktracking();
