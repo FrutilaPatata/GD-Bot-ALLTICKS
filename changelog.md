@@ -1,9 +1,11 @@
 # v0.1.10
 
-- Try one opposite-state probe before moving an earlier Wave/Ship transition.
-- Discard probes that fail without progressing farther, then move their parent transition earlier.
-- Retain probes that survive farther and adjust subsequent transitions from that prefix.
-- Added regressions for the requested alternating sequence, probe promotion and independent P2 controls.
+- Added Continuous Wave/Ship backtracking, off by default and enabled only with Death backtracking.
+- Keep short one-tick click trials when the new option is off, including Wave/Ship.
+- With it on, try one opposite-state probe, then sweep earlier starts without repeating that failed probe at every position.
+- Track the observed collision after a failed probe so the sweep continues through the full requested sequence.
+- Retain probes that survive farther and adjust later transitions from that prefix.
+- Added regressions for the full sweep, probe promotion, independent P2 controls and both setting states.
 
 # v0.1.9
 

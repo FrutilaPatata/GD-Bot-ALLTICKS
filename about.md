@@ -16,7 +16,11 @@ as an SLC v3 replay. Includes optional file-based integration with
 4. Leave **Export to Silicate** enabled to use Silicate's replay library.
    Enable **Independent player 2 inputs** for classic two-player levels.
    Leave **Speedhack audio** enabled to accelerate music and sounds too.
-   **Death backtracking** is the default search strategy; turn it off for exhaustive enumeration.
+   **Death backtracking** is the default strategy and uses short click trials.
+   Optionally enable **Continuous Wave/Ship backtracking** for persistent holds,
+   releases and opposite-state probes; it requires Death backtracking and is off
+   by default. Settings apply to the next search. Turn off Death backtracking
+   for exhaustive enumeration.
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
    and press **Start GD-Bot**.
@@ -33,7 +37,8 @@ as an SLC v3 replay. Includes optional file-based integration with
 **GD-Bot: Done!** means the selected strategy ran out of candidates. Death
 backtracking tries a click one tick before death, moves it earlier on failure,
 and preserves earlier clicks that survive farther. If no next click works, it
-backtracks the previous click. Wave and Ship are detected automatically during play: retries grow held
+backtracks the previous click. With **Continuous Wave/Ship backtracking** on,
+Wave and Ship are detected automatically during play: retries grow held
 intervals (`000000001`, `000000011`, `000000111`). Robot and other modes
 keep one-tick click trials. Preserve the full prefix and maintain the new
 state beyond the old fatal tick until death or leaving continuous control.
@@ -44,7 +49,8 @@ try releasing before that new death while preserving the held prefix;
 later released-state deaths try pressing again. The state before the fatal
 tick determines the direction: 0 tries ones, 1 tries zeros. Before moving an
 earlier transition, try one opposite-state probe: `0000111111`,
-`0000111110`, then `0001111111111` if the probe fails. A probe that gets
+`0000111110`, then `0001111111`, `0011111111`, `0111111111`,
+`1111111111` if failures continue at the same collision. A probe that gets
 farther stays in the prefix so later transitions can form zigzags. Gamemode transitions
 bound trial starts; independent P2 modes are detected separately.
 After a completion, the pattern increments

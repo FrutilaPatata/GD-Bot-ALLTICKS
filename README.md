@@ -36,6 +36,7 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 | **Search speed** | Any non-negative multiplier, including fractions such as `0.5`. Default `10`; use `100` for a 100× target, or **`0` for maximum speed your PC can achieve**. |
 | **Hide level during search** | Show only search status instead of rendering the level. Independent of speed; disabled by default. Esc opens the normal pause menu. |
 | **Death backtracking** | Enabled by default. Try a click one tick before death, move it backwards on failure, and keep prefixes that survive farther. After completion, increment the winning pattern; deaths return to backtracking. Disable it to use exhaustive enumeration. |
+| **Continuous Wave/Ship backtracking** | Off by default: keep short one-tick click trials. Enable for persistent press/release intervals, opposite-state probes and earlier-start sweeps in Wave/Ship. Available only with Death backtracking enabled; applies to the next search. |
 | **Speedhack audio** | Speeds up music and sounds with a fixed search multiplier. Maximum-speed mode leaves audio at its previous rate. Enabled by default. Pitch changes too; the previous audio rate is restored when paused or stopped. |
 | **Export to Silicate** | Saves directly to Silicate's replay folder when it is loaded. Enabled by default; otherwise uses GD-Bot's own folder. |
 | **Maximum ticks per attempt** | **0 = automatic finish detection, with no tick limit** (the default). An attempt runs until death or the start of the finish animation. Positive values impose a limit at 240 TPS; for example, 14400 ticks covers 60 seconds. |
@@ -130,10 +131,16 @@ For example, showing the ticks before the fatal tick:
 00010000010
 ```
 
-In **Wave and Ship** modes, Death backtracking grows a held interval instead
-of moving an isolated click. The mod checks each player's current gamemode at
-every input tick, including transitions between Wave and Ship. **Robot and all
-other modes keep one-tick click trials.** No extra setting is required.
+**Death backtracking** uses short one-tick click trials by default, including
+Wave and Ship. To use the continuous behavior below, enable **Continuous
+Wave/Ship backtracking** in GD-Bot's settings. That toggle is available only
+while **Death backtracking** is enabled; the selected behavior applies to the
+next search. It is off by default so short, repeated click patterns remain
+available. Neither setting promises a particular completed input pattern.
+
+With the continuous option on, the mod detects each player's Wave/Ship mode
+at every input tick, including transitions between them. **Robot and all other
+modes keep one-tick click trials.**
 
 Each trial preserves the full prefix and switches the state one tick before
 death. The new state continues while the player remains in Wave/Ship, without
@@ -149,15 +156,21 @@ an automatic cutoff at the old fatal tick. For example, omitting the fatal tick:
 
 Before moving a Wave/Ship transition earlier, the search tries one opposite-state
 probe before the current death. If that probe dies without getting farther,
-it is discarded and the earlier transition moves back one tick:
+it is discarded and the earlier transition keeps moving back one tick per
+failure, without repeating that same probe at every position:
 
 ```text
 0000111111
 0000111110
-0001111111111
+0001111111
+0011111111
+0111111111
+1111111111
 ```
 
-If the probe gets farther, it becomes part of the retained prefix; later trials
+If a genuinely later death is reached, a new probe can be tried there. An
+earlier collision can also be reconsidered after the starting positions have
+been exhausted. If a probe gets farther, it becomes part of the retained prefix; later trials
 can adjust the next transition without losing that progress.
 If moving the input also shifts
 the collision earlier, attempt lengths shrink accordingly; once the attempt
@@ -334,7 +347,9 @@ Death-backtracking tests reproduce the example sequence, preserve successful
 prefixes, backtrack exhausted child clicks, cycle P2 masks and solve a two-hazard
 toy level without changing the exhaustive-mode tests. Completion tests cover
 the requested binary successors, all base-2/base-4 patterns of three ticks,
-carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Continuous-control tests reproduce persistent presses/releases with long prefixes, growing intervals, the variable-length
+carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Setting tests cover default/explicit short-click mode, continuous mode, and the
+option being ignored without Death backtracking. Continuous-control tests
+reproduce persistent presses/releases with long prefixes, growing intervals, the variable-length
 slope example, portal boundaries, mixed P1/P2 modes, and tick limits. A deterministic
 challenge checks that held/released/held intervals can be combined to finish.
 Pacing tests cover fractional, 10×, 100× and unlimited rates, invalid values,

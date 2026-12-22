@@ -25,6 +25,7 @@ class Search {
     size_t m_limit;
     uint8_t m_choices;
     bool m_deathBacktracking;
+    bool m_continuousBacktracking;
     struct OppositeTrial {
         size_t deathTick;
         size_t firstTick;
@@ -41,6 +42,7 @@ class Search {
         bool splitParent;
         std::optional<OppositeTrial> opposite;
         bool oppositeTried = false;
+        bool endProbeTried = false;
         bool probeOnly = false;
         bool established = false;
         uint8_t heldState() const { return (mask & holdMask) ^ heldAtDeath; }
@@ -82,11 +84,14 @@ class Search {
                 ? (rescue.splitParent ? m_rescues[m_rescues.size() - 2].clickTick + 1
                                       : m_rescues[m_rescues.size() - 2].endTick()) : 0;
             firstAllowed = std::max(firstAllowed, rescue.firstTick);
-            if (rescue.opposite && !rescue.oppositeTried) {
+            bool startsExhausted = rescue.clickTick <= firstAllowed && rescue.mask + 1 >= m_choices;
+            if (rescue.opposite && (!rescue.oppositeTried ||
+                    (startsExhausted && !rescue.endProbeTried))) {
                 // Try one opposite-state probe before changing the earlier
                 // transition. A failed probe returns to this parent.
                 auto trial = *rescue.opposite;
                 rescue.oppositeTried = true;
+                if (startsExhausted) rescue.endProbeTried = true;
                 uint8_t selected = rescue.mask & rescue.holdMask & trial.holdMask;
                 uint8_t firstChoice = 1;
                 while (!(selected & firstChoice)) firstChoice <<= 1;
@@ -108,7 +113,8 @@ class Search {
                 --rescue.clickTick;
                 rescue.mask = 1;
                 rescue.opposite.reset();
-                rescue.oppositeTried = false;
+                // One failed opposite probe is enough for this collision.
+                // Continue sweeping earlier starts without probing it again.
                 rescue.established = false;
                 rebuildGuidedPath();
                 return true;
@@ -125,7 +131,10 @@ class Search {
             ? m_path[deathTick - 1] : m_previousInput;
         if (!m_rescues.empty() && m_rescues.back().probeOnly) {
             if (deathTick <= m_rescues.back().deathTick) {
+                auto observedDeath = m_rescues.back().deathTick;
                 m_rescues.pop_back();
+                if (!m_rescues.empty())
+                    m_rescues.back().deathTick = std::max(m_rescues.back().deathTick, observedDeath);
                 return moveClickEarlier();
             }
             // A probe that survives farther becomes part of the retained prefix.
@@ -157,7 +166,10 @@ class Search {
                 // successful clicks and start one tick before the new death.
                 bool continuousChild = splitParent && m_holdPlayers != 0;
                 bool probe = continuousChild && !m_rescues.back().established;
-                if (continuousChild) m_rescues.back().oppositeTried = true;
+                if (continuousChild) {
+                    m_rescues.back().oppositeTried = true;
+                    m_rescues.back().endProbeTried = true;
+                }
                 m_rescues.push_back({deathTick, deathTick - 1, 1, m_holdPlayers, firstHoldTick,
                     uint8_t(stateBeforeDeath & m_holdPlayers), splitParent});
                 m_rescues.back().probeOnly = probe;
@@ -168,16 +180,18 @@ class Search {
         return moveClickEarlier();
     }
 public:
-    Search(size_t ticks, bool twoPlayers, bool deathBacktracking = false)
-      : m_limit(ticks), m_choices(twoPlayers ? 4 : 2), m_deathBacktracking(deathBacktracking) {}
+    Search(size_t ticks, bool twoPlayers, bool deathBacktracking = false, bool continuousBacktracking = false)
+      : m_limit(ticks), m_choices(twoPlayers ? 4 : 2), m_deathBacktracking(deathBacktracking),
+        m_continuousBacktracking(deathBacktracking && continuousBacktracking) {}
     bool deathBacktracking() const { return m_deathBacktracking; }
+    bool continuousBacktracking() const { return m_continuousBacktracking; }
     bool automaticEnd() const { return m_limit == 0; }
     bool atLimit() const { return !automaticEnd() && m_cursor >= m_limit; }
     size_t tick() const { return m_cursor; }
     auto const& path() const { return m_path; }
     uint8_t next(uint8_t holdPlayers = 0, uint8_t modeChanges = 0) {
         if (atLimit()) throw std::out_of_range("search horizon");
-        holdPlayers &= m_choices == 4 ? 3 : 1;
+        holdPlayers &= m_continuousBacktracking ? (m_choices == 4 ? 3 : 1) : 0;
         if (m_cursor == 0) {
             m_holdPlayers = 0;
             m_observedHoldModes.clear();

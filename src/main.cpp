@@ -536,7 +536,8 @@ class $modify(BotPauseLayer, PauseLayer) {
         session.search = std::make_unique<gdbot::Search>(
             Mod::get()->getSettingValue<int64_t>("max-ticks"),
             Mod::get()->getSettingValue<bool>("two-players"),
-            Mod::get()->getSettingValue<bool>("death-backtracking"));
+            Mod::get()->getSettingValue<bool>("death-backtracking"),
+            Mod::get()->getSettingValue<bool>("continuous-backtracking"));
         session.maxAttempts = Mod::get()->getSettingValue<int64_t>("max-attempts");
         auto stamp = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
@@ -557,6 +558,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         log::info("Replay export directory: {}", session.outputDirectory.string());
         log::info("Input difference report: {}", session.differenceReport.string());
         log::info("Search strategy: {}", session.search->deathBacktracking() ? "death backtracking" : "exhaustive");
+        log::info("Continuous Wave/Ship backtracking: {}", session.search->continuousBacktracking());
         log::info("Search speed: {} (0 = maximum); hidden: {}", speed, session.hideLevel);
         session.active = true;
         play->m_isTestMode = true;

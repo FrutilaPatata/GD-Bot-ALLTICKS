@@ -22,8 +22,15 @@
         },
         "death-backtracking": {
             "type": "bool", "name": "Death backtracking",
-            "description": "Try before death and move earlier on failure. Wave and Ship grow held intervals automatically, adapting to earlier deaths. Keep prefixes that survive farther. Completions increment the pattern; deaths resume backtracking. Disable for exhaustive enumeration.",
+            "description": "Try before death and move earlier on failure. Keep prefixes that survive farther. Completions increment the pattern; deaths resume backtracking. Disable for exhaustive enumeration.",
             "default": true
+        },
+        "continuous-backtracking": {
+            "type": "bool", "name": "Continuous Wave/Ship backtracking",
+            "description": "Use persistent press/release intervals and opposite-state probes in Wave/Ship. Off keeps short click trials. Applies to the next search.",
+            "default": false,
+            "enable-if": "death-backtracking",
+            "enable-if-description": "Enable Death backtracking first."
         },
         "speedhack-audio": {
             "type": "bool", "name": "Speedhack audio",

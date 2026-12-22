@@ -146,9 +146,25 @@ void checkWaveBacktracking() {
         }
         return safe;
     };
-    gdbot::Search wave(0, false, true);
+    for (bool explicitOff : {false, true}) {
+        gdbot::Search clicks = explicitOff ? gdbot::Search(0, false, true, false) : gdbot::Search(0, false, true);
+        check(!clicks.continuousBacktracking(), "short-click mode was not the default");
+        check(run(clicks, 5) == "0000", "short-click baseline changed");
+        for (auto expected : {"0001", "0010", "0100", "1000"}) {
+            check(clicks.advance() && run(clicks, 5) == expected,
+                "disabled continuous option grew a held interval in wave mode");
+        }
+        check(!clicks.advance(), "short-click positions failed to exhaust");
+    }
+    gdbot::Search inactive(3, false, false, true);
+    check(!inactive.continuousBacktracking(), "continuous option worked without death backtracking");
+    size_t exhaustivePatterns = 0;
+    do { run(inactive, 3); ++exhaustivePatterns; } while (inactive.advance());
+    check(exhaustivePatterns == 8, "inactive continuous option changed exhaustive enumeration");
+
+    gdbot::Search wave(0, false, true, true);
     check(run(wave, 10) == "000000000", "wave baseline changed");
-    for (auto expected : {"000000001", "000000011", "000000010", "000000111", "000000110", "000001111", "000001110"}) {
+    for (auto expected : {"000000001", "000000011", "000000010", "000000111", "000001111"}) {
         check(wave.advance(), "wave hold did not move earlier");
         check(run(wave, 10) == expected, "wave did not grow the held interval");
     }
@@ -165,7 +181,7 @@ void checkWaveBacktracking() {
     run(wave, 18);
     check(wave.path() == nextCompleted, "wave completion lost numeric successor");
 
-    gdbot::Search alternating(0, false, true);
+    gdbot::Search alternating(0, false, true, true);
     run(alternating, 6);
     check(alternating.advance() && run(alternating, 11) == "0000111111", "wrong initial held attempt");
     check(alternating.advance() && run(alternating, 11) == "0000111110", "opposite probe was not tried first");
@@ -174,9 +190,18 @@ void checkWaveBacktracking() {
     // This release gets past its old death and must now be retained.
     check(alternating.advance() && run(alternating, 25) == "000111111111000000111111", "successful probe was not promoted into the prefix");
 
+    gdbot::Search sweep(0, false, true, true);
+    run(sweep, 6);
+    for (auto expected : {"0000111111", "0000111110", "0001111111",
+                          "0011111111", "0111111111", "1111111111"}) {
+        check(sweep.advance(), "earlier-start sweep ended prematurely");
+        check(run(sweep, 11) == expected, "sweep differs from the requested complete sequence");
+    }
+    check(!sweep.advance(), "sweep restarted an exhausted probe or wrapped its start");
+
     // Preserve the entire prefix and carry the new state until actual death,
     // even when the attempt grows well beyond the previous fatal tick.
-    gdbot::Search persistent(0, false, true);
+    gdbot::Search persistent(0, false, true, true);
     check(run(persistent, 14) == std::string(13, '0'), "persistent baseline changed");
     check(persistent.advance(), "persistent press could not start");
     check(run(persistent, 25) == std::string(12, '0') + std::string(12, '1'),
@@ -185,7 +210,7 @@ void checkWaveBacktracking() {
     check(run(persistent, 40) == std::string(12, '0') + std::string(11, '1') + std::string(16, '0'),
         "release did not preserve the held prefix through the longer attempt");
 
-    gdbot::Search heldPrefix(0, false, true);
+    gdbot::Search heldPrefix(0, false, true, true);
     for (unsigned value = 0; value < 63; ++value) {
         run(heldPrefix, 6);
         check(heldPrefix.advance(6), "could not prepare the all-held prefix");
@@ -195,7 +220,7 @@ void checkWaveBacktracking() {
     check(run(heldPrefix, 21) == "11111000000000000000",
         "release failed to preserve the all-held prefix or stopped early");
 
-    gdbot::Search portal(0, false, true);
+    gdbot::Search portal(0, false, true, true);
     run(portal, 6, 1, 3);
     check(portal.advance() && run(portal, 6, 1, 3) == "00001", "wrong first portal hold");
     check(portal.advance() && run(portal, 6, 1, 3) == "00011", "wrong grown portal hold");
@@ -203,7 +228,7 @@ void checkWaveBacktracking() {
     check(!portal.advance(), "wave hold moved before wave entry");
 
     // P1 remains a one-tick click while independent P2 is a wave.
-    gdbot::Search mixed(0, true, true);
+    gdbot::Search mixed(0, true, true, true);
     run(mixed, 6, 2);
     check(mixed.advance() && run(mixed, 6, 2) == "00001", "mixed P1 click changed");
     check(mixed.advance() && run(mixed, 6, 2) == "00002", "missing P2 wave trial");
@@ -213,7 +238,7 @@ void checkWaveBacktracking() {
     check(mixed.advance() && run(mixed, 6, 2) == "00020", "P2 release probe changed P1");
     check(mixed.advance() && run(mixed, 6, 2) == "00032", "mixed hold extended the wrong player");
 
-    gdbot::Search switched(0, false, true);
+    gdbot::Search switched(0, false, true, true);
     run(switched, 6); check(switched.advance(), "missing pre-switch rescue");
     run(switched, 6); check(switched.advance(), "pre-switch hold did not grow");
     check(run(switched, 10, 0) == "000110000", "wave interval changed after leaving wave");
@@ -223,7 +248,7 @@ void checkWaveBacktracking() {
 
     // Slope example: changing the start also moves the actual fatal tick.
     // Once the hold gets farther, release before that new death and keep going.
-    gdbot::Search slope(0, false, true);
+    gdbot::Search slope(0, false, true, true);
     check(run(slope, 9) == "00000000", "slope baseline changed");
     check(slope.advance() && run(slope, 9) == "00000001", "wrong first slope trial");
     check(slope.advance() && run(slope, 8) == "0000001", "earlier slope death was not recorded");
@@ -233,16 +258,16 @@ void checkWaveBacktracking() {
     check(slope.advance() && run(slope, 19) == "000111111000000000", "slope release did not use the new death tick");
 
     // Retrying a release grows zeros just like retrying a press grows ones.
-    gdbot::Search release(0, false, true);
+    gdbot::Search release(0, false, true, true);
     run(release, 9); release.advance(); run(release, 9);
     release.advance(); run(release, 8); release.advance(); run(release, 7);
     release.advance(); run(release, 6); release.advance(); run(release, 11);
     check(release.advance() && run(release, 11) == "0001111110", "first zero interval missing");
     check(release.advance() && run(release, 11) == "0011111111", "failed zero probe did not move the earlier press");
-    check(release.advance() && run(release, 11) == "0011111110", "moved press did not try a new release probe");
+    check(release.advance() && run(release, 11) == "0111111111", "earlier sweep repeated the failed release probe");
 
     for (unsigned previousPattern : {1u, 3u}) {
-        gdbot::Search beforeFatal(0, false, true);
+        gdbot::Search beforeFatal(0, false, true, true);
         for (unsigned value = 0; value < previousPattern; ++value) {
             run(beforeFatal, 3);
             check(beforeFatal.advance(3), "could not prepare prior-state candidate");
@@ -254,7 +279,7 @@ void checkWaveBacktracking() {
             "retry toggled the fatal input instead of the preceding state");
     }
 
-    gdbot::Search challenge(0, false, true);
+    gdbot::Search challenge(0, false, true, true);
     bool solved = false;
     size_t attempts = 0;
     do {
@@ -273,7 +298,7 @@ void checkWaveBacktracking() {
 
     // Moving between wave and ship keeps continuous control enabled,
     // but each new mode has its own backtracking boundary.
-    gdbot::Search continuousPortal(0, false, true);
+    gdbot::Search continuousPortal(0, false, true, true);
     auto transitionRun = [&] {
         std::string safe;
         for (size_t tick = 0; tick < 6; ++tick) {
@@ -288,7 +313,7 @@ void checkWaveBacktracking() {
     check(continuousPortal.advance() && transitionRun() == "00010", "mode transition release lost the prefix");
     check(!continuousPortal.advance(), "continuous hold crossed a gamemode transition");
 
-    gdbot::Search limited(5, false, true);
+    gdbot::Search limited(5, false, true, true);
     run(limited, 5);
     check(limited.advanceAtLimit(), "wave tick limit did not advance");
     check(run(limited, 5) == "0000" && limited.path().back() == 1,
