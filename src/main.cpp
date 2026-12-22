@@ -55,12 +55,12 @@ void stop(std::string const& message) {
 
 class $modify(BotCommands, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool player1) {
-        if (session.active && this == session.owner && !session.injecting) return;
+        if (session.active && static_cast<GJBaseGameLayer*>(this) == session.owner && !session.injecting) return;
         GJBaseGameLayer::handleButton(down, button, player1);
     }
 
     void processCommands(float dt, bool halfTick, bool lastTick) {
-        if (session.active && this == session.owner && !session.pendingReset && !session.failed) {
+        if (session.active && static_cast<GJBaseGameLayer*>(this) == session.owner && !session.pendingReset && !session.failed) {
             // Fixed TPS is part of the exported replay contract. Reject other
             // timing instead of silently writing a replay with incorrect frames.
             if (halfTick || !std::isfinite(dt) || std::abs(dt - 1.f / 240.f) > 0.00001f) {
@@ -146,7 +146,10 @@ class $modify(BotPlayLayer, PlayLayer) {
         if (session.owner == this && session.pendingReset) {
             // Reset only after the physics batch, never from inside collision
             // handling. Cancel the game's delayed death restart as well.
-            unschedule(schedule_selector(PlayLayer::delayedResetLevel));
+            // Windows represents PlayLayer member pointers using multiple
+            // inheritance. Convert to the scheduler's CCObject owner first.
+            auto resetSelector = static_cast<void (CCObject::*)()>(&PlayLayer::delayedResetLevel);
+            unschedule(reinterpret_cast<cocos2d::SEL_SCHEDULE>(resetSelector));
             resetLevel();
         }
     }
