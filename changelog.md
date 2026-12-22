@@ -1,3 +1,11 @@
+# v0.1.17
+
+- Added a live Speedhack toggle and native Toggle speedhack keybind (F8 by default).
+- Switch active visible searches between the configured rate and 1× without resetting inputs or verification.
+- Force Speedhack on and lock the toggle/keybind during hidden searches.
+- Clear accumulated acceleration credit on rate changes and restore speedhack audio when switched off.
+- Show the locked state on the black screen and add speed-control/pacing regression tests.
+
 # v0.1.16
 
 - Restrict independent P2 search to two-player levels while a dual section is actually active.

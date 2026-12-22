@@ -5,6 +5,7 @@
 #include "Verification.hpp"
 #include "SearchPacing.hpp"
 #include "InputHistory.hpp"
+#include "SpeedControl.hpp"
 #include <iostream>
 #include <functional>
 #include <set>
@@ -13,6 +14,56 @@
 
 void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkSpeedControl() {
+    gdbot::SpeedControl speed;
+    gdbot::SearchPacing pacing;
+    speed.configure(10, true, false);
+    pacing.setSpeed(speed.effectiveSpeed());
+    check(pacing.beginFrame(1) && pacing.takeUpdate(0.01), "speedhack credit was not accumulated");
+    check(speed.toggle() && !speed.enabled() && speed.effectiveSpeed() == 1,
+        "visible speedhack did not switch off to 1x");
+    pacing.setSpeed(speed.effectiveSpeed());
+    check(!pacing.takeUpdate(0.01), "speedhack off retained accelerated catch-up credit");
+    check(pacing.beginFrame(1.0 / 60), "1x speedhack-off frame rejected");
+    size_t count = 0;
+    while (pacing.takeUpdate(1.0 / 60)) ++count;
+    check(count == 1, "disabled speedhack did not run at normal speed");
+    check(speed.toggle() && speed.enabled(), "speedhack did not turn back on");
+    pacing.setSpeed(speed.effectiveSpeed());
+    pacing.beginFrame(1.0 / 60);
+    count = 0; while (pacing.takeUpdate(1.0 / 60)) ++count;
+    check(count == 10, "re-enabled speedhack lost its configured multiplier");
+
+    pacing.pause();
+    check(speed.setEnabled(false), "paused visible speedhack could not be toggled");
+    pacing.setSpeed(speed.effectiveSpeed());
+    check(pacing.paused() && !pacing.beginFrame(30), "speedhack toggle resumed paused gameplay");
+    pacing.resume();
+    check(!pacing.beginFrame(30), "speedhack toggle included paused wall time");
+    check(pacing.beginFrame(1.0 / 60) && pacing.takeUpdate(1.0 / 60) && !pacing.takeUpdate(1.0 / 60),
+        "resumed speedhack-off search did not remain at 1x");
+
+    for (double target : {0.0, 0.5, 10.0, 100.0}) {
+        speed.configure(target, false, true);
+        check(speed.locked() && speed.enabled() && speed.effectiveSpeed() == target,
+            "hidden search did not force speedhack on");
+        check(!speed.toggle() && !speed.setEnabled(false) && speed.enabled() && speed.effectiveSpeed() == target,
+            "hidden speedhack could be disabled");
+    }
+    speed.configure(0, false, false);
+    check(!speed.locked() && speed.effectiveSpeed() == 1 && speed.toggle() && speed.effectiveSpeed() == 0,
+        "maximum speed could not be toggled between normal and unlimited");
+    speed.configure(0.5, true, false);
+    check(speed.effectiveSpeed() == 0.5 && speed.toggle() && speed.effectiveSpeed() == 1,
+        "fractional speed target did not restore normal speed when disabled");
+    for (double invalid : {-1.0, std::numeric_limits<double>::infinity()}) {
+        bool rejected = false;
+        try { speed.configure(invalid, true, true); } catch (std::invalid_argument const&) { rejected = true; }
+        check(rejected && !speed.locked() && speed.targetSpeed() == 0.5,
+            "invalid speedhack configuration changed the existing state");
+    }
 }
 
 void checkPlayerAvailability() {
@@ -838,6 +889,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
 }
 
 int main() {
+    checkSpeedControl();
     checkPlayerAvailability();
     checkRandomInputs();
     checkInputHistory();

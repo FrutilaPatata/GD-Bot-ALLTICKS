@@ -9,8 +9,11 @@ as an SLC v3 replay. Includes optional file-based integration with
 1. Open GD-Bot's settings in Geode, or press **GD-Bot Settings** in a level's pause menu.
    Set **Search speed** to `100` for a 100× target, any other multiplier
    (including fractions), or **`0` for maximum PC speed**. The default is `10`.
+   **Speedhack** can be toggled live with **F8** (rebind **Toggle speedhack** in
+   Settings). Off uses 1×; on uses Search speed. It preserves the current search.
    Enable **Hide level during search** for a black status screen with scrolling
    input history: the last 30 issued ticks per trial, up to 30 retained trials.
+   Hidden searches force Speedhack on and lock its checkbox/keybind.
 2. Leave **Maximum ticks per attempt** at **0** to detect the finish automatically
    on any level, without setting its length. Positive values add an optional tick limit.
 3. Set **Maximum attempts** to `0` for unlimited search attempts.
@@ -25,7 +28,8 @@ as an SLC v3 replay. Includes optional file-based integration with
    Turn off Random inputs to use **Death backtracking** and its optional
    **Continuous Wave/Ship backtracking** behavior, or turn off both Random inputs
    and Death backtracking for exhaustive enumeration.
-   Settings apply to the next Start; if already searching, Stop then Start to
+   Settings apply to the next Start, except the live Speedhack toggle.
+   For other changes, if already searching, Stop then Start to
    use changed values. Resume keeps the current candidate and configuration.
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
@@ -118,7 +122,9 @@ are unsupported. In-game behavior still needs validation.
 An automatic attempt that never dies or reaches the finish can keep running;
 use Stop or a positive tick limit in that case.
 
-Search speed applies while searching and verifying. Actual speed depends on
+Speedhack on applies Search speed while searching and verifying; off uses 1×.
+F8 toggles the active visible search without resetting it. In hidden mode,
+Speedhack stays on and cannot be switched off; pause still suspends processing. Actual speed depends on
 hardware performance; bounded CPU batches keep controls responsive. Hidden mode
 skips level rendering while keeping the simulation active. Pause preserves the
 attempt and verification inputs; Resume does not simulate paused wall time.

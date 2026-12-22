@@ -33,7 +33,9 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 
 | Setting | What it does |
 | --- | --- |
-| **Search speed** | Any non-negative multiplier, including fractions such as `0.5`. Default `10`; use `100` for a 100× target, or **`0` for maximum speed your PC can achieve**. |
+| **Speedhack** | On by default. Toggle a running visible search between Search speed and 1× without restarting. Hidden searches force it on. |
+| **Toggle speedhack** | Native Geode keybind, **F8** by default. Rebind it in Settings. Ignore key repeats; the action is locked while the active search is hidden. |
+| **Search speed** | Target while Speedhack is on. Any non-negative multiplier, including fractions such as `0.5`. Default `10`; use `100` for a 100× target, or **`0` for maximum speed your PC can achieve**. |
 | **Hide level during search** | Show search status and a scrolling input history instead of the level. Each trial shows its last 30 input ticks; up to 30 trials are retained. Independent of speed; disabled by default. Esc opens pause. |
 | **Random inputs** | Enabled by default. Sample a random released/held state each tick, restarting with fresh random inputs after death, a tick limit or a verified completion. Verification replays the saved candidate exactly. |
 | **Death backtracking** | Available when Random inputs is off. Try a click one tick before death, move it backwards on failure, and keep prefixes that survive farther. After completion, increment the winning pattern; deaths return to backtracking. Disable it to use exhaustive enumeration. |
@@ -54,7 +56,8 @@ the basic growing-hold behavior in Wave/Ship.
 
 The pause-menu button opens the same Geode settings used by the mod page.
 Opening or closing settings keeps the level paused and preserves the search.
-Search settings apply to the next **Start GD-Bot**; for an already running search,
+Search settings apply to the next **Start GD-Bot**, except the live **Speedhack**
+toggle. For other changes in an already running search,
 use **Stop GD-Bot**, then **Start GD-Bot** to use the new values. **Resume**
 continues the existing search with its original configuration.
 
@@ -396,6 +399,23 @@ finish can keep running. Use **Stop GD-Bot** or a positive tick limit for such l
 
 ### Search speed and hidden view
 
+**Speedhack** is an on/off toggle. During an active visible bot search, press
+**F8** to switch between the configured **Search speed** and normal **1×**.
+You can rebind **Toggle speedhack** in **GD-Bot Settings**, or change the
+Speedhack checkbox there. Toggling takes effect without resetting the attempt,
+inputs or verification. Holding the key does not repeatedly flip the toggle.
+The keybind acts only while the bot owns an active search; normal play keeps
+its usual rate.
+
+With **Hide level during search** active, speedhack is **forced on and locked**.
+The keybind cannot turn it off, and the settings toggle is disabled while Hide
+is selected. Starting a hidden search sets Speedhack on even if it was previously
+off. The black screen labels it **ON (locked)**. Pause still suspends the search.
+When switching rates, old acceleration credit is discarded so turning it off
+does not produce a catch-up burst. Speedhack audio restores the previous pitch
+when the speedhack is off, and follows the configured multiplier when it is on.
+
+
 **Search speed** accepts any finite non-negative multiplier. For example, `0.5`
 is half speed, `10` is the default, and `100` targets 100×. Set it to **`0`**
 to run as fast as your PC can simulate. Enable **Hide level during search**
@@ -440,7 +460,7 @@ attempt or input sequence. **Resume** continues that same search and restores
 held inputs if the game released them while pausing. Paused wall time is not
 simulated as catch-up work. **Stop GD-Bot** ends the search instead.
 
-**Speedhack audio** applies the configured fixed multiplier to music and sounds,
+With Speedhack on, **Speedhack audio** applies the configured fixed multiplier to music and sounds,
 including pitch, when supported by the audio engine. Maximum-speed mode (`0`)
 keeps the previous audio rate because it has no fixed multiplier. Audio pitch
 is restored on pause, Stop, completion and exit. Normal play keeps its usual rate.
@@ -505,7 +525,9 @@ Death-backtracking tests reproduce the example sequence, preserve successful
 prefixes, backtrack exhausted child clicks, cycle P2 masks and solve a two-hazard
 toy level without changing the exhaustive-mode tests. Completion tests cover
 the requested binary successors, all base-2/base-4 patterns of three ticks,
-carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Setting tests cover default/explicit basic growing holds, advanced continuous mode,
+carry exhaustion, preserved prefixes after successor deaths, and revisited completions. Speedhack tests cover live 1×/target transitions without retained acceleration
+credit, toggling while paused, hidden-mode locking, fractional rates and maximum
+speed. Setting tests cover default/explicit basic growing holds, advanced continuous mode,
 one-tick trials outside Wave/Ship/Robot, and the option being ignored without Death
 backtracking. The basic tests match the growing-ones example, preserve successful
 held prefixes, and check mixed P1/P2 modes. Continuous-control tests

@@ -2,6 +2,8 @@
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/Notification.hpp>
 #include <Geode/binding/LevelSettingsObject.hpp>
+#include <Geode/loader/GameEvent.hpp>
+#include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
@@ -13,6 +15,7 @@
 #include "Verification.hpp"
 #include "SearchPacing.hpp"
 #include "InputHistory.hpp"
+#include "SpeedControl.hpp"
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -28,6 +31,7 @@ struct Session {
     std::vector<uint8_t> inputs;
     gdbot::Verification verification;
     gdbot::SearchPacing pacing;
+    gdbot::SpeedControl speedControl;
     gdbot::InputHistory inputHistory;
     std::filesystem::path outputDirectory;
     std::filesystem::path differenceReport;
@@ -140,7 +144,7 @@ void drawHiddenStatus() {
     };
     hiddenStatus->setPosition({size.width / 2, size.height - 8.f});
     auto speed = session.pacing.maximum() ? std::string("Maximum") : fmt::format("{}x", session.pacing.speed());
-    auto text = fmt::format("GD-Bot - {}\nSpeed: {} | Attempt: {} | Ticks: {} | Exports: {}\nEsc: pause - Resume continues",
+    auto text = fmt::format("GD-Bot - {}\nSpeed: {} | Attempt: {} | Ticks: {} | Exports: {}\nSpeedhack: ON (locked) | Esc: pause",
         session.search->randomInputs() ? "Random inputs" : "Hidden search", speed, session.attempt, session.inputs.size(), session.exported);
     hiddenStatus->setString(text.c_str());
     fit(hiddenStatus, 0.3f);
@@ -161,7 +165,7 @@ void restoreSearchAudio() {
 }
 
 void syncSearchAudio(bool running) {
-    if (!running || !session.speedhackAudio || session.audioFailed || session.pacing.maximum()) {
+    if (!running || !session.speedControl.enabled() || !session.speedhackAudio || session.audioFailed || session.pacing.maximum()) {
         restoreSearchAudio();
         return;
     }
@@ -175,6 +179,21 @@ void syncSearchAudio(bool running) {
         log::warn("Speedhack audio could not be enabled");
         Notification::create("GD-Bot: could not enable Speedhack audio", NotificationIcon::Info)->show();
     }
+}
+
+void applySpeedhackSetting(bool enabled) {
+    if (!session.active || !session.owner || session.owner != PlayLayer::get()) return;
+    if (session.speedControl.locked() && !enabled) {
+        // Hidden mode owns the effective state, including changes from settings.
+        Mod::get()->setSettingValue<bool>("speedhack", true);
+        return;
+    }
+    if (!session.speedControl.setEnabled(enabled)) return;
+    session.pacing.setSpeed(session.speedControl.effectiveSpeed());
+    syncSearchAudio(!session.resetting && !searchPaused());
+    auto speed = session.pacing.maximum() ? std::string("maximum") : fmt::format("{}x", session.pacing.speed());
+    log::info("Speedhack {}: effective speed {}, search preserved", enabled ? "ON" : "OFF", speed);
+    showProgressNotice(fmt::format("GD-Bot: Speedhack {} ({})", enabled ? "ON" : "OFF", speed));
 }
 
 void releaseButtons() {
@@ -635,8 +654,11 @@ class $modify(BotPauseLayer, PauseLayer) {
         clearHiddenView();
         session = Session{};
         session.owner = play;
-        session.pacing.setSpeed(speed);
         session.hideLevel = Mod::get()->getSettingValue<bool>("hide-level");
+        session.speedControl.configure(speed, Mod::get()->getSettingValue<bool>("speedhack"), session.hideLevel);
+        session.pacing.setSpeed(session.speedControl.effectiveSpeed());
+        if (session.hideLevel && !Mod::get()->getSettingValue<bool>("speedhack"))
+            Mod::get()->setSettingValue<bool>("speedhack", true);
         bool requestedP2 = Mod::get()->getSettingValue<bool>("two-players");
         bool levelHasIndependentP2 = play->m_levelSettings
             ? play->m_levelSettings->m_twoPlayerMode : play->m_level->m_twoPlayerMode;
@@ -677,7 +699,8 @@ class $modify(BotPauseLayer, PauseLayer) {
         log::info("Independent P2 requested: {}; level supports it: {}; enabled only during dual sections: {}",
             requestedP2, levelHasIndependentP2, session.historyTwoPlayers);
         log::info("Continuous Wave/Ship backtracking: {}", session.search->continuousBacktracking());
-        log::info("Search speed: {} (0 = maximum); hidden: {}", speed, session.hideLevel);
+        log::info("Speedhack: {}; configured speed: {}; effective speed: {}; hidden lock: {}",
+            session.speedControl.enabled(), speed, session.pacing.speed(), session.speedControl.locked());
         session.active = true;
         play->m_isTestMode = true;
         // All attempts must reset under the same unpaused conditions, including
@@ -689,3 +712,14 @@ class $modify(BotPauseLayer, PauseLayer) {
             : "GD-Bot: searching...");
     }
 };
+
+$on_game(Loaded) {
+    listenForSettingChanges<bool>("speedhack", [](bool enabled) {
+        applySpeedhackSetting(enabled);
+    });
+    listenForKeybindSettingPresses("toggle-speedhack", [](Keybind const&, bool down, bool repeat, double) {
+        if (!down || repeat || !session.active || !session.owner || session.owner != PlayLayer::get()) return;
+        if (session.speedControl.locked()) return;
+        Mod::get()->setSettingValue<bool>("speedhack", !session.speedControl.enabled());
+    });
+}

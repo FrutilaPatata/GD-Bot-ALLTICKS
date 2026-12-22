@@ -3,16 +3,28 @@
     "gd": { "win": "2.2091" },
     "id": "fp.gd-bot",
     "name": "GD-Bot",
-    "version": "v0.1.16",
+    "version": "v0.1.17",
     "developer": "Leon",
     "description": "Silicate companion: searches 0% to 100% input sequences and exports verified unique SLC v3 solutions.",
     "dependencies": {
         "peony.silicate": { "version": ">=1.1.5", "required": false }
     },
     "settings": {
+        "speedhack": {
+            "type": "bool", "name": "Speedhack",
+            "description": "Use Search speed while the bot runs. Off = 1x. Toggle live with its keybind. Hidden searches force this on.",
+            "default": true,
+            "enable-if": "!hide-level",
+            "enable-if-description": "Hidden searches keep Speedhack on. Turn off Hide level during search to edit this toggle."
+        },
+        "toggle-speedhack": {
+            "type": "keybind", "name": "Toggle speedhack",
+            "description": "Toggle the active visible bot search between Search speed and 1x without restarting. Locked during hidden searches.",
+            "default": "F8", "category": "gameplay"
+        },
         "search-speed": {
             "type": "float", "name": "Search speed",
-            "description": "Speed multiplier, for example 0.5, 10 or 100. 0 = maximum speed your PC can achieve while keeping controls responsive.",
+            "description": "Target multiplier when Speedhack is on, for example 0.5, 10 or 100. 0 = maximum PC speed. Applied on the next Start; Speedhack off uses 1x.",
             "default": 10.0, "min": 0.0
         },
         "hide-level": {
