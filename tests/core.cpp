@@ -2,6 +2,7 @@
 #include "Replay.hpp"
 #include "InputTrace.hpp"
 #include "AudioSpeed.hpp"
+#include "Verification.hpp"
 #include <iostream>
 #include <functional>
 #include <set>
@@ -10,6 +11,47 @@
 
 void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkVerificationFinish() {
+    gdbot::Verification verification;
+    std::vector<uint8_t> candidate{0, 1, 0, 0};
+    check(verification.finish(candidate) == gdbot::FinishResult::NeedsReplay,
+        "first finish must request verification, not export");
+    check(!verification.replaying(), "verification started before resetting the level");
+    check(verification.finish(candidate) == gdbot::FinishResult::Ignored,
+        "repeated finish callback before reset was accepted");
+    verification.onReset();
+    check(verification.replaying(), "reset did not start the verification phase");
+    std::vector<uint8_t> replayed;
+    for (auto mask : verification.solution()) replayed.push_back(mask);
+    // The finish signal occurs on the last input tick, before any completion
+    // animation or next processCommands call. No extra input is required.
+    check(verification.finish(replayed) == gdbot::FinishResult::Matched,
+        "finish on final input tick did not verify");
+    check(verification.finish(replayed) == gdbot::FinishResult::Ignored,
+        "a second callback exported the verified candidate twice");
+
+    verification.clear();
+    check(verification.finish(candidate) == gdbot::FinishResult::NeedsReplay,
+        "new candidate did not start a new verification");
+    verification.onReset();
+    auto changed = candidate;
+    changed[1] = 0;
+    check(verification.finish(changed) == gdbot::FinishResult::Mismatch,
+        "different verification inputs were accepted");
+
+    verification.clear();
+    verification.finish(candidate);
+    verification.onReset();
+    std::vector<uint8_t> early{0, 1};
+    check(verification.finish(early) == gdbot::FinishResult::Mismatch,
+        "early finish was accepted as full verification");
+    verification.clear();
+    verification.skipCandidate(candidate);
+    check(verification.solution() == candidate, "duplicate skip lost its terminal prefix");
+    check(verification.finish(candidate) == gdbot::FinishResult::Ignored,
+        "duplicate candidate was verified twice");
 }
 
 void checkAudioSpeed() {
@@ -117,6 +159,7 @@ void checkAllSolutions(bool twoPlayers) {
 }
 
 int main() {
+    checkVerificationFinish();
     checkAudioSpeed();
     checkUniqueInputs();
     checkAllSolutions(false);

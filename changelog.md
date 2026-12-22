@@ -1,3 +1,11 @@
+# v0.1.4
+
+- Capture finish-line and End-trigger signals before the game's completion animation.
+- Verify candidates only after resetting and replaying them to the finish again.
+- Ignore delayed level-complete callbacks during search and verification.
+- Restart between complete physics updates instead of inside postUpdate.
+- Seed the initial reset tick consistently and log verification timing failures.
+
 # v0.1.3
 
 - Added Speedhack audio to accelerate music and sounds with the 10× search.

@@ -16,8 +16,10 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
    input assists before starting a search.
 5. Enter a **classic level in normal mode**, without a Start Pos. Open the pause
    menu and press **Start GD-Bot**.
-6. Let the bot search at **10× visual speed**. It restarts after deaths, repeats each successful sequence
-   to verify it, exports that solution, and continues looking for more.
+6. Let the bot search at **10× visual speed**. On reaching the finish, it blocks
+   the completion animation, resets from the beginning, and repeats the inputs.
+   Only reaching the finish again with matching inputs exports that solution.
+   It then continues looking for more.
 7. To stop early, open the pause menu and press **Stop GD-Bot**. Exported files
    are kept and the pause menu stays open. **Start GD-Bot** and **Stop GD-Bot**
    are separate controls: Stop never starts another search or resets the attempt.
@@ -102,7 +104,10 @@ independent P2 inputs enabled, each tick has four possible input states.
 The search traverses the input tree in depth-first order and replays each prefix
 from the beginning using the game's physics. Death and the first level completion
 both end a branch. Inputs after completion do not form a different 0%–100%
-solution. Resets happen after the physics batch, outside collision handling.
+solution. Finish signals are captured before the completion animation, including
+classic End triggers. Resets use a full restart between complete game updates,
+outside collision handling and postUpdate. Delayed level-complete callbacks are
+ignored while the bot is active; they cannot verify a candidate.
 
 There are **2^N** possible sequences of N ticks, or **4^N** with independent
 inputs for two players. Exhaustive searches can take extremely long and produce
@@ -170,6 +175,8 @@ trips cover tick 0, simultaneous P1/P2 inputs and final button releases.
 File tests check exports and numbering without replacing existing replays.
 Input comparison tests cover idle and held tails, changed ticks and players,
 missing releases, simultaneous events, nonconsecutive duplicates and difference reports.
+Verification tests cover repeated finish signals before reset, a finish on the
+last input tick, mismatched and premature finishes, and duplicate completion signals.
 
 The Windows build and core tests passed in
 [GitHub Actions](https://github.com/FrutilaPatata/GD-Bot-ALLTICKS/actions/runs/51096821808).

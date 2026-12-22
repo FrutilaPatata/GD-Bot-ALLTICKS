@@ -7,6 +7,7 @@
 #include "Replay.hpp"
 #include "InputTrace.hpp"
 #include "AudioSpeed.hpp"
+#include "Verification.hpp"
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -19,7 +20,7 @@ struct Session {
     PlayLayer* owner = nullptr;
     std::unique_ptr<gdbot::Search> search;
     std::vector<uint8_t> inputs;
-    std::vector<uint8_t> solution;
+    gdbot::Verification verification;
     std::filesystem::path outputDirectory;
     std::filesystem::path differenceReport;
     gdbot::UniqueInputs uniqueInputs;
@@ -37,7 +38,6 @@ struct Session {
     bool failed = false;
     bool savedTestMode = false;
     bool restoreTestMode = false;
-    bool verifying = false;
     bool completed = false;
     bool silicateExport = false;
     bool speedhackAudio = true;
@@ -88,7 +88,7 @@ void stop(std::string const& message, bool resetAttempt = true) {
     session.pendingReset = resetAttempt;
     session.failed = false;
     session.completed = false;
-    session.verifying = false;
+    session.verification.clear();
     if (!resetAttempt) cancelDelayedRestart();
     log::info("GD-Bot: {}", message);
     Notification::create(fmt::format("{} ({} exported)", message, session.exported), NotificationIcon::Info, 6.f)->show();
@@ -109,6 +109,12 @@ class $modify(BotCommands, GJBaseGameLayer) {
             // Advance more ordinary frames instead of multiplying dt. The
             // game's physics subdivision and exported 240 TPS stay unchanged.
             GJBaseGameLayer::update(dt);
+            // A finish may occur inside a physics tick. Complete that entire
+            // update before restarting; postUpdate is still inside the batch.
+            if (session.owner == static_cast<GJBaseGameLayer*>(this) && session.pendingReset) {
+                cancelDelayedRestart();
+                session.owner->fullReset();
+            }
         }
         if (ours && !searching()) restoreSearchAudio();
     }
@@ -124,13 +130,15 @@ class $modify(BotCommands, GJBaseGameLayer) {
             // timing instead of silently writing a replay with incorrect frames.
             if (halfTick || !std::isfinite(dt) || std::abs(dt - 1.f / 240.f) > 0.00001f) {
                 stop("GD-Bot: requires 240 TPS without half ticks");
-            } else if (session.verifying && session.inputs.size() >= session.solution.size()) {
+            } else if (session.verification.replaying() && session.inputs.size() >= session.verification.solution().size()) {
+                log::warn("Verification ran out of inputs: expected {}, replayed {}, progress {}",
+                    session.verification.solution().size(), session.inputs.size(), m_gameState.m_currentProgress);
                 stop("GD-Bot: solution could not be reproduced");
-            } else if (!session.verifying && session.search->atLimit()) {
+            } else if (!session.verification.replaying() && session.search->atLimit()) {
                 session.failed = true;
                 session.pendingReset = true;
             } else {
-                auto mask = session.verifying ? session.solution[session.inputs.size()] : session.search->next();
+                auto mask = session.verification.replaying() ? session.verification.solution()[session.inputs.size()] : session.search->next();
                 session.inputs.push_back(mask);
                 session.injecting = true;
                 for (unsigned p = 0; p < 2; ++p) {
@@ -150,7 +158,7 @@ class $modify(BotPlayLayer, PlayLayer) {
     void resetLevel() {
         bool ours = session.owner == this;
         if (ours && session.active && (session.failed || session.completed)) {
-            bool more = session.completed ? session.search->advance(session.solution.size()) : session.search->advance();
+            bool more = session.completed ? session.search->advance(session.verification.solution().size()) : session.search->advance();
             if (!more) {
                 stop("GD-Bot: Done!");
                 auto message = fmt::format(
@@ -165,8 +173,7 @@ class $modify(BotPlayLayer, PlayLayer) {
                 stop("GD-Bot: attempt limit reached; search incomplete");
             } else {
                 ++session.attempt;
-                session.verifying = false;
-                session.solution.clear();
+                session.verification.clear();
             }
         }
         if (ours) {
@@ -175,7 +182,17 @@ class $modify(BotPlayLayer, PlayLayer) {
             session.failed = false;
             session.completed = false;
             session.inputs.clear();
-            if (session.active) session.search->replay();
+            if (session.active) {
+                session.search->replay();
+                session.verification.onReset();
+            }
+        }
+        if (ours && session.active) {
+            // Reset may simulate an initial tick. Seed that tick as well as
+            // the later scheduled ticks, using the replay's metadata seed.
+            m_randomSeed = 0;
+            m_replayRandSeed = 0;
+            m_recordSeed = 0;
         }
         PlayLayer::resetLevel();
         if (ours && session.active) {
@@ -183,6 +200,7 @@ class $modify(BotPlayLayer, PlayLayer) {
             // Match the SLC metadata seed on every replayed prefix.
             m_randomSeed = 0;
             m_replayRandSeed = 0;
+            m_recordSeed = 0;
         }
         if (ours && session.restoreTestMode && !session.active) {
             m_isTestMode = session.savedTestMode;
@@ -193,7 +211,7 @@ class $modify(BotPlayLayer, PlayLayer) {
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         PlayLayer::destroyPlayer(player, object);
         if (session.owner == this && session.active && !session.pendingReset && player->m_isDead) {
-            if (session.verifying) {
+            if (session.verification.replaying()) {
                 stop("GD-Bot: solution died during verification");
                 return;
             }
@@ -202,42 +220,58 @@ class $modify(BotPlayLayer, PlayLayer) {
         }
     }
 
-    void postUpdate(float dt) {
-        PlayLayer::postUpdate(dt);
-        if (session.owner == this && session.pendingReset) {
-            // Reset only after the physics batch, never from inside collision
-            // handling. Cancel the game's delayed death restart as well.
-            // Windows represents PlayLayer member pointers using multiple
-            // inheritance. Convert to the scheduler's CCObject owner first.
-            cancelDelayedRestart();
-            resetLevel();
+    void playEndAnimationToPos(CCPoint position) {
+        if (session.owner == this && session.active) {
+            handleBotFinish();
+            return;
         }
+        PlayLayer::playEndAnimationToPos(position);
+    }
+
+    void activateEndTrigger(int targetID, bool reverse, bool lockPlayerY) {
+        if (session.owner == this && session.active) {
+            handleBotFinish();
+            return;
+        }
+        PlayLayer::activateEndTrigger(targetID, reverse, lockPlayerY);
     }
 
     void levelComplete() {
-        if (session.owner != this || !session.active) {
-            PlayLayer::levelComplete();
-            return;
-        }
+        // Completion animations/callbacks never verify a candidate. Only an
+        // actual finish signal from the current attempt can do that.
+        if (session.owner == this && session.active) return;
+        PlayLayer::levelComplete();
+    }
+
+    void handleBotFinish() {
+        if (session.owner != this || !session.active) return;
         if (session.failed || session.pendingReset) return;
-        if (!session.verifying) {
-            session.solution = session.inputs;
+        if (!session.verification.replaying()) {
             if (session.uniqueInputs.contains(gdbot::inputTrace(session.inputs))) {
+                session.verification.skipCandidate(session.inputs);
                 ++session.duplicatesSkipped;
                 session.completed = true;
                 session.pendingReset = true;
                 log::info("Skipping duplicate input sequence ({} skipped)", session.duplicatesSkipped);
                 return;
             }
-            session.verifying = true;
+        }
+        auto result = session.verification.finish(session.inputs);
+        if (result == gdbot::FinishResult::NeedsReplay) {
+            log::info("Finish captured before animation: attempt {}, input ticks {}, progress {}. Starting verification after reset.",
+                session.attempt, session.inputs.size(), m_gameState.m_currentProgress);
             session.pendingReset = true;
             Notification::create("GD-Bot: verifying solution...", NotificationIcon::Info)->show();
             return;
         }
-        if (session.inputs != session.solution) {
+        if (result == gdbot::FinishResult::Ignored) return;
+        if (result == gdbot::FinishResult::Mismatch) {
+            log::warn("Verification finish mismatch: expected {} input ticks, got {}",
+                session.verification.solution().size(), session.inputs.size());
             stop("GD-Bot: completion changed during verification");
             return;
         }
+        log::info("Verification reached the finish with {} matching input ticks", session.inputs.size());
         try {
             auto trace = gdbot::inputTrace(session.inputs);
             std::ostringstream difference;
