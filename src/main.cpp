@@ -19,6 +19,7 @@ struct Session {
     std::filesystem::path outputDirectory;
     std::string levelName;
     uint64_t exported = 0;
+    uint64_t nextReplayNumber = 1;
     uint64_t attempt = 1;
     uint64_t maxAttempts = 0;
     uint8_t held = 0;
@@ -30,6 +31,7 @@ struct Session {
     bool restoreTestMode = false;
     bool verifying = false;
     bool completed = false;
+    bool silicateExport = false;
 } session;
 
 void releaseButtons() {
@@ -92,9 +94,12 @@ class $modify(BotPlayLayer, PlayLayer) {
             bool more = session.completed ? session.search->advance(session.solution.size()) : session.search->advance();
             if (!more) {
                 stop("GD-Bot: Done!");
-                FLAlertLayer::create("GD-Bot: Done!", fmt::format(
+                auto message = fmt::format(
                     "All input sequences within the configured tick limit have been checked. "
-                    "{} replay(s) exported.", session.exported), "OK")->show();
+                    "{} replay(s) exported.", session.exported);
+                if (session.silicateExport)
+                    message += " Open Silicate's replay menu to load them.";
+                FLAlertLayer::create("GD-Bot: Done!", message, "OK")->show();
             } else if (session.maxAttempts != 0 && session.attempt >= session.maxAttempts) {
                 stop("GD-Bot: attempt limit reached; search incomplete");
             } else {
@@ -164,9 +169,8 @@ class $modify(BotPlayLayer, PlayLayer) {
             return;
         }
         try {
-            auto path = session.outputDirectory / std::filesystem::u8path(
-                gdbot::replayFileName(session.levelName, session.exported + 1));
-            gdbot::saveReplay(path, session.inputs);
+            auto path = gdbot::saveNextReplay(session.outputDirectory, session.levelName,
+                session.nextReplayNumber, session.inputs);
             ++session.exported;
             log::info("SLC replay saved to {}", path.string());
             Notification::create(fmt::format("GD-Bot: {} exported, searching for more...", session.exported), NotificationIcon::Info)->show();
@@ -234,6 +238,17 @@ class $modify(BotPauseLayer, PauseLayer) {
             std::chrono::system_clock::now().time_since_epoch()).count();
         session.outputDirectory = std::filesystem::path(Mod::get()->getSaveDir().string()) /
             "replays" / fmt::format("level-{}-{}", play->m_level->m_levelID.value(), stamp);
+        if (Mod::get()->getSettingValue<bool>("silicate-export")) {
+            if (auto silicate = Loader::get()->getLoadedMod("peony.silicate")) {
+                // Use Geode's public mod directory API; Silicate 1.1.5 stores
+                // its replay library directly in persistent/replays.
+                session.outputDirectory = std::filesystem::path(silicate->getPersistentDir().string()) / "replays";
+                session.silicateExport = true;
+            } else {
+                Notification::create("Silicate not loaded: using GD-Bot's replay folder", NotificationIcon::Info)->show();
+            }
+        }
+        log::info("Replay export directory: {}", session.outputDirectory.string());
         session.active = true;
         play->m_isTestMode = true;
         // A full restart ensures no start-position/checkpoint state is reused.

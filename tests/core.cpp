@@ -4,6 +4,7 @@
 #include <functional>
 #include <set>
 #include <sstream>
+#include <chrono>
 
 void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
@@ -122,5 +123,34 @@ int main() {
     check(slc3::Replay<>::read(file).has_value(), "exported file rejected");
     file.close();
     std::filesystem::remove(destination);
+
+    // A shared Silicate library can contain replays from previous searches.
+    // Skip occupied numbers, including gaps, without replacing existing files.
+    auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    auto library = std::filesystem::temp_directory_path() / ("gdbot-library-" + std::to_string(stamp));
+    std::filesystem::create_directories(library);
+    auto existing1 = library / "Test Level #1.slc";
+    auto existing3 = library / "Test Level #3.slc";
+    { std::ofstream out(existing1); out << "existing replay"; }
+    { std::ofstream out(existing3); out << "another replay"; }
+    uint64_t nextNumber = 1;
+    auto second = gdbot::saveNextReplay(library, "Test Level", nextNumber, inputs);
+    auto fourth = gdbot::saveNextReplay(library, "Test Level", nextNumber, inputs);
+    check(second.filename() == "Test Level #2.slc", "did not skip first replay");
+    check(fourth.filename() == "Test Level #4.slc", "did not skip occupied gap");
+    nextNumber = 1; // A new search session must also preserve the library.
+    auto fifth = gdbot::saveNextReplay(library, "Test Level", nextNumber, inputs);
+    check(fifth.filename() == "Test Level #5.slc", "new session replaced a replay");
+    bool overwriteRejected = false;
+    try { gdbot::saveReplay(existing1, inputs); }
+    catch (std::runtime_error const&) { overwriteRejected = true; }
+    check(overwriteRejected, "direct export replaced an existing replay");
+    { std::ifstream in(existing1); std::string text; std::getline(in, text);
+      check(text == "existing replay", "existing replay was modified"); }
+    { std::ifstream in(second, std::ios::binary);
+      check(slc3::Replay<>::read(in).has_value(), "numbered replay rejected by SLC reader"); }
+    for (auto const& path : {existing1, existing3, second, fourth, fifth})
+        std::filesystem::remove(path);
+    std::filesystem::remove(library);
     std::cout << "Search enumeration, pruning and official SLC round trips passed\n";
 }

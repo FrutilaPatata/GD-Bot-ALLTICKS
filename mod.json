@@ -5,8 +5,16 @@
     "name": "GD-Bot",
     "version": "v0.1.0",
     "developer": "Leon",
-    "description": "Explores 0% to 100% input sequences and exports every solution as SLC v3.",
+    "description": "Silicate companion: explores 0% to 100% sequences and exports every solution as SLC v3.",
+    "dependencies": {
+        "peony.silicate": { "version": ">=1.1.5", "required": false }
+    },
     "settings": {
+        "silicate-export": {
+            "type": "bool", "name": "Export to Silicate",
+            "description": "Save directly to Silicate's replay folder when loaded. Turn off its playback and recording while searching.",
+            "default": true
+        },
         "max-ticks": {
             "type": "int", "name": "Maximum ticks per attempt",
             "description": "Search horizon at 240 TPS. Increase it to cover the entire level.",

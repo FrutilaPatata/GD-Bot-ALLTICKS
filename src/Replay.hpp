@@ -11,6 +11,7 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <limits>
 
 namespace slc3 = slc::v3;
 
@@ -59,6 +60,7 @@ inline slc3::Replay<> makeReplay(std::span<uint8_t const> inputs) {
 
 inline void saveReplay(std::filesystem::path const& path, std::span<uint8_t const> inputs) {
     std::filesystem::create_directories(path.parent_path());
+    if (std::filesystem::exists(path)) throw std::runtime_error("replay already exists");
     auto replay = makeReplay(inputs);
     auto temporary = path;
     temporary += ".tmp";
@@ -74,5 +76,21 @@ inline void saveReplay(std::filesystem::path const& path, std::span<uint8_t cons
         std::filesystem::remove(temporary, ignored);
         throw;
     }
+}
+
+inline std::filesystem::path saveNextReplay(std::filesystem::path const& directory,
+    std::string_view levelName, uint64_t& nextNumber, std::span<uint8_t const> inputs) {
+    auto number = nextNumber;
+    while (number < std::numeric_limits<uint64_t>::max()) {
+        auto name = replayFileName(levelName, number);
+        auto path = directory / std::filesystem::path(std::u8string(name.begin(), name.end()));
+        if (!std::filesystem::exists(path)) {
+            saveReplay(path, inputs);
+            nextNumber = number + 1;
+            return path;
+        }
+        ++number;
+    }
+    throw std::runtime_error("replay numbering exhausted");
 }
 }

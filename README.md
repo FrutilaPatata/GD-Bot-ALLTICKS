@@ -5,6 +5,9 @@ Mod experimental para **Geometry Dash 2.2091 / Geode 6.1.0, Windows de 64 bits**
 Busca secuencias de clics de salto en niveles clasicos y exporta cada solucion de 0% a 100%
 en **SLC v3**, el formato publicado por [Silicate Bot](https://github.com/silicate-bot/slc).
 
+Incluye un modo de addon complementario para **Silicate 1.1.5 o posterior**.
+La dependencia es opcional y el paquete conserva el nombre `fp.gd-bot.geode`.
+
 ## Uso
 
 1. Compila e instala `fp.gd-bot.geode` en `Geometry Dash/geode/mods/`.
@@ -22,12 +25,37 @@ en **SLC v3**, el formato publicado por [Silicate Bot](https://github.com/silica
    la busqueda esta incompleta.
 
 Cada busqueda guarda sus archivos en `replays/level-ID-FECHA/`, dentro de la
-carpeta de guardado del mod, con nombres `Nombre del nivel #1.slc`,
+carpeta de guardado del mod cuando no se exporta a Silicate, con nombres `Nombre del nivel #1.slc`,
 `Nombre del nivel #2.slc`, etc. Los caracteres que Windows no admite en nombres
 de archivo se sustituyen por `_`. Cada archivo contiene una secuencia completa y
 verificada del 0% al 100%. Abre la carpeta de guardado desde la ficha del mod
 en Geode. El log tambien muestra cada ruta completa. Las notificaciones
 indican cuantas soluciones se han exportado.
+
+## Addon para Silicate
+
+1. Instala y activa Silicate junto con `fp.gd-bot.geode`.
+2. Deja **Export to Silicate** activado en los ajustes de GD-Bot.
+3. Antes de buscar, desactiva la reproduccion, grabacion y asistentes de entrada
+   de Silicate, y usa 240 TPS. GD-Bot controla los clics durante la busqueda.
+4. Inicia la busqueda desde pausa. Si Silicate esta cargado, se exporta
+   directamente a su carpeta persistente `peony.silicate/replays/`.
+5. Al terminar o detener la busqueda, abre el menu de replays de Silicate y
+   carga el `.slc` que quieras reproducir.
+
+Los archivos se guardan directamente en esa carpeta para que puedan cargarse
+como otros replays. Se usa el primer numero disponible: si ya existe
+`Nombre del nivel #1.slc`, se prueba con `#2`, etc. Los archivos existentes se
+conservan. Si Silicate no esta cargado, o desactivas **Export to Silicate**,
+se usa la carpeta propia de GD-Bot.
+
+La deteccion usa el ID `peony.silicate` y la API publica de directorios de
+Geode. La carpeta se comprobo en el paquete instalado de Silicate 1.1.5.
+La integracion es por archivos SLC; no se ha encontrado una API publica para
+controlar Silicate desde otro mod. Por eso no se incrustan botones en su UI,
+no se cambian sus ajustes ni se activa la reproduccion automaticamente.
+La [web de Silicate](https://silicate.dev/) indica que su codigo ya no esta
+disponible publicamente.
 
 El mod usa modo de prueba durante la busqueda y omite el guardado normal de
 completado. Al detenerse reinicia el intento y restaura el modo anterior.
@@ -99,7 +127,8 @@ jugadores, la recoleccion de todas las soluciones frente a un recorrido
 independiente (incluyendo completados tempranos y reinicios de verificacion),
 la poda de prefijos y un round trip con el lector oficial SLC v3,
 incluidos tick 0, entradas simultaneas de P1/P2 y liberacion final de botones.
-Tambien comprueban la escritura y lectura del archivo exportado.
+Tambien comprueban la escritura y lectura del archivo exportado, y la
+numeracion de multiples replays conservando los archivos que ya existian.
 
 **Estado:** esas pruebas pasaron localmente con GCC 13. Los hooks de Geode no
 han sido compilados ni probados dentro del juego en este entorno. La lectura
