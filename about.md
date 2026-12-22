@@ -1,22 +1,39 @@
 # GD-Bot — Silicate companion
 
-Explores click sequences and exports every verified 0%–100% completion as an
-SLC v3 replay. Includes optional integration with **Silicate 1.1.5 or newer**.
+Explores jump input sequences and exports every verified 0%–100% completion
+as an SLC v3 replay. Includes optional file-based integration with
+**Silicate 1.1.5 or newer**.
 
-With **Export to Silicate** enabled, a loaded Silicate installation receives
-the replays directly in its persistent `replays` folder. Files are named
-`Level Name #1.slc`, `Level Name #2.slc`, and so on, skipping existing files.
-Without Silicate, exports go to GD-Bot's own save folder.
+## How to use
 
-Before starting, turn off Silicate's playback, recording and input assists.
-Use 240 TPS. Start the search with **Start GD-Bot** in the pause menu, then
-load the exported files from Silicate's replay menu after stopping the search.
+1. Open GD-Bot's settings in Geode.
+2. Set **Maximum ticks per attempt** long enough to cover the level.
+   At 240 TPS, the default 2400 ticks covers 10 seconds.
+3. Set **Maximum attempts** to `0` for unlimited search attempts.
+4. Leave **Export to Silicate** enabled to use Silicate's replay library.
+   Enable **Independent player 2 inputs** for classic two-player levels.
+5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
+6. Enter a classic level in normal mode without a Start Pos, open pause,
+   and press **Start GD-Bot**.
+7. The bot verifies and exports each solution, then keeps searching.
+   Press **Stop GD-Bot** in pause to stop early.
+8. After stopping or finishing, open Silicate's replay menu to load an export.
 
-This is an independent companion mod. It does not add controls to Silicate's
-own UI or change its settings. The integration uses SLC files and Geode's
-public mod directory API.
+## Results
 
-All combinations are explored within **Maximum ticks per attempt**; set
-**Maximum attempts** to `0` to remove the attempt limit. Exhaustive searches
-can take extremely long. **Done!** means the configured search horizon was
-exhausted. Gameplay integration still needs validation inside Geometry Dash.
+**GD-Bot: Done!** means all input sequences within the configured tick limit
+were checked. Reaching the attempt limit means the search is incomplete.
+The completion popup shows the number of exported replays.
+
+Exports are named `Level Name #1.slc`, `Level Name #2.slc`, and so on,
+skipping existing files. With Silicate loaded and **Export to Silicate** enabled,
+files go directly to its persistent `replays` folder. Otherwise, each search
+uses a separate folder inside GD-Bot's save directory. Open the save directory
+from GD-Bot's Geode page, or check the log for the full export path.
+
+This is an independent companion mod. It uses SLC files and Geode's public
+mod directory API; it does not control Silicate's UI or change its settings.
+
+Exhaustive searches can take extremely long. Stopping preserves exports but
+does not save the search position. Platformer, practice mode and Start Pos
+are unsupported. In-game behavior still needs validation.
