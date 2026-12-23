@@ -1,3 +1,10 @@
+# v0.1.19
+
+- Replace overlapping pause-menu buttons with one compact launcher per mod in a shared lower-left dock.
+- Move actions and settings into a modal panel with a close button and clear running/stopped status.
+- Keep native pause buttons, sliders and coin indicators clear; assign separate launcher slots regardless of mod load order.
+- Close the panel before resuming a level or opening settings; preserve Stop and pause/resume behavior.
+
 # v0.1.18
 
 - Detect native speed-portal states per active player, separately from bot speedhack.

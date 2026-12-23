@@ -11,19 +11,21 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 
 ## How to use
 
+The pause menu has one compact **GD-Bot** launcher at the lower left. It opens a separate control panel; actions no longer cover the native resume buttons, music slider or coin indicators. When both mods are installed, their launchers share a small dock in separate slots. Closing the panel returns to the paused level.
+
 1. Download `fp.gd-bot.geode` from the [releases page](https://github.com/FrutilaPatata/GD-Bot-ALLTICKS/releases).
 2. Place it in `Geometry Dash/geode/mods/` and restart Geometry Dash.
-3. Open **Geode → GD-Bot → Settings**, or press **GD-Bot Settings** in a level's pause menu, and configure the options below.
+3. Open **Geode → GD-Bot → Settings**, or open **GD-Bot → Settings** from the compact button at the lower left of the pause menu, and configure the options below.
 4. Use **240 TPS**. If Silicate is loaded, turn off its playback, recording and
    input assists before starting a search.
 5. Enter a **classic level in normal mode**, without a Start Pos. Open the pause
-   menu and press **Start GD-Bot**.
+   menu, open the small **GD-Bot** button at the lower left, and press **Start GD-Bot** in its panel.
 6. Let the bot search at your configured **Search speed** (default **10×**). On reaching the finish, it blocks
    the completion animation, resets from the beginning, and repeats the inputs.
    Only reaching the finish again with matching inputs exports that solution.
    It then continues looking for more.
 7. Press **Esc** to pause the search, then **Resume** to continue the same attempt.
-   To stop early, open the pause menu and press **Stop GD-Bot**. Exported files
+   To stop early, open **pause → GD-Bot → Stop GD-Bot**. Exported files
    are kept and the pause menu stays open. **Start GD-Bot** and **Stop GD-Bot**
    are separate controls: Stop never starts another search or resets the attempt.
    The search position is not saved for resuming later.
@@ -48,7 +50,7 @@ with **Silicate 1.1.5 or newer**. The package is named `fp.gd-bot.geode`.
 
 ### Enabling continuous Wave/Ship backtracking
 
-Open the pause menu and press **GD-Bot Settings**. Turn off **Random inputs**,
+Open **pause → GD-Bot → Settings**. Turn off **Random inputs**,
 then enable **Death backtracking**,
 then enable **Continuous Wave/Ship backtracking** and save the settings. The
 continuous toggle is disabled while Random inputs is on or Death backtracking is off. Leave it off for

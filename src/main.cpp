@@ -7,6 +7,7 @@
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
+#include "PauseControls.hpp"
 #include <Geode/fmod/fmod.hpp>
 #include "Search.hpp"
 #include "Replay.hpp"
@@ -628,34 +629,18 @@ class $modify(BotPauseLayer, PauseLayer) {
     }
 
     void addBotControls() {
-        if (auto previous = getChildByID("gd-bot-menu")) previous->removeFromParent();
-        auto menu = CCMenu::create();
-        menu->setPosition({0, 0});
-        menu->setID("gd-bot-menu");
-        auto size = CCDirector::sharedDirector()->getWinSize();
-        auto startLabel = ButtonSprite::create("Start GD-Bot");
-        startLabel->setOpacity(session.active ? 110 : 255);
-        auto start = CCMenuItemSpriteExtra::create(startLabel, this, menu_selector(BotPauseLayer::onStartBot));
-        start->setID("start-search");
-        start->setPosition({size.width / 2 - 75.f, 28});
-        start->setScale(0.55f);
-        start->setEnabled(!session.active);
-        menu->addChild(start);
-        auto stopLabel = ButtonSprite::create("Stop GD-Bot");
-        stopLabel->setOpacity(session.active ? 255 : 110);
-        auto stopButton = CCMenuItemSpriteExtra::create(stopLabel, this, menu_selector(BotPauseLayer::onStopBot));
-        stopButton->setID("stop-search");
-        stopButton->setPosition({size.width / 2 + 75.f, 28});
-        stopButton->setScale(0.55f);
-        stopButton->setEnabled(session.active);
-        menu->addChild(stopButton);
-        auto settingsButton = CCMenuItemSpriteExtra::create(ButtonSprite::create("GD-Bot Settings"),
-            this, menu_selector(BotPauseLayer::onBotSettings));
-        settingsButton->setID("open-settings");
-        settingsButton->setPosition({size.width / 2, 65.f});
-        settingsButton->setScale(0.5f);
-        menu->addChild(settingsButton);
-        addChild(menu, 100);
+        gdbot::addPauseLauncher(this, "fp.gd-bot/controls", "GD-Bot", this,
+            menu_selector(BotPauseLayer::onOpenControls), 0);
+    }
+
+    void onOpenControls(CCObject*) {
+        auto popup = gdbot::PauseControls::create(this, "GD-Bot",
+            session.active ? "Search is running" : "Search is stopped", {
+                {"Start GD-Bot", !session.active, [this] { onStartBot(nullptr); }},
+                {"Stop GD-Bot", session.active, [this] { onStopBot(nullptr); }},
+                {"Settings", true, [this] { onBotSettings(nullptr); }}
+            });
+        if (popup) popup->show();
     }
 
     void onBotSettings(CCObject*) {

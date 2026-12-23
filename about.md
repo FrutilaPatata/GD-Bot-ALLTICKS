@@ -6,7 +6,7 @@ as an SLC v3 replay. Includes optional file-based integration with
 
 ## How to use
 
-1. Open GD-Bot's settings in Geode, or press **GD-Bot Settings** in a level's pause menu.
+1. Open GD-Bot's settings in Geode, or open **GD-Bot → Settings** from the compact button at the lower left of the pause menu.
    Set **Search speed** to `100` for a 100× target, any other multiplier
    (including fractions), or **`0` for maximum PC speed**. The default is `10`.
    **Speedhack** can be toggled live with **F8** (rebind **Toggle speedhack** in
@@ -33,7 +33,7 @@ as an SLC v3 replay. Includes optional file-based integration with
    use changed values. Resume keeps the current candidate and configuration.
 5. Use **240 TPS** and turn off Silicate's playback, recording and input assists.
 6. Enter a classic level in normal mode without a Start Pos, open pause,
-   and press **Start GD-Bot**.
+   open the small **GD-Bot** launcher at the lower left, and press **Start GD-Bot**.
 7. Inputs and exported replays remain at **240 TPS**. At the finish, the bot blocks the end animation,
    restarts from zero and replays the inputs. It exports only after reaching
    the finish again with matching inputs, then keeps searching.
