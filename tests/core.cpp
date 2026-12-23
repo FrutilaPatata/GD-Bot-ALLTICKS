@@ -1,4 +1,5 @@
 #include "DeferredGate.hpp"
+#include "CircleLifecycle.hpp"
 #include "Search.hpp"
 #include "Replay.hpp"
 #include "InputTrace.hpp"
@@ -959,7 +960,41 @@ void checkDeferredTransitions() {
 
 }
 
+void checkCircleLifecycle() {
+    struct Owner { bool alive = true; int callbacks = 0; } level;
+    struct FakeWave {
+        Owner* m_delegate;
+        Owner* m_target;
+        bool action = true, timer = true, parent = true;
+        bool removedWithCleanup = false;
+        void stopAllActions() { action = false; }
+        void unscheduleAllSelectors() { timer = false; }
+        void removeFromParentAndCleanup(bool cleanup) { parent = false; removedWithCleanup = cleanup; }
+        void advance() {
+            if (action && m_delegate) {
+                check(m_delegate->alive, "circle callback reached a destroyed level registry");
+                ++m_delegate->callbacks;
+            }
+            if (timer && m_target) check(m_target->alive, "circle timer followed a destroyed target");
+        }
+    };
+    FakeWave retired{&level, &level};
+    FakeWave ordinary{&level, &level};
+    ordinary.advance();
+    check(level.callbacks == 1, "unrelated live circle was changed");
+    gdbot::retireCircle(retired);
+    check(retired.removedWithCleanup && !retired.parent, "retired circle was not detached with cleanup");
+    check(!retired.action && !retired.timer && !retired.m_delegate && !retired.m_target,
+        "retired circle retained an asynchronous callback");
+    level.alive = false;
+    retired.advance(); // A later action-manager/timer pass must not call the old owner.
+    gdbot::retireCircle(retired); // Cleanup remains harmless if exit follows reset.
+    retired.advance();
+    check(level.callbacks == 1, "retired circle still invoked its former owner");
+}
+
 int main() {
+    checkCircleLifecycle();
     checkDeferredTransitions();
     checkNativeSpeedsAndProgress();
     checkSpeedControl();

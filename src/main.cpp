@@ -10,6 +10,7 @@
 #include "PauseControls.hpp"
 #include "DeferredGate.hpp"
 #include "SchedulerAudit.hpp"
+#include "AttemptEffects.hpp"
 #include <Geode/fmod/fmod.hpp>
 #include "Search.hpp"
 #include "Replay.hpp"
@@ -509,6 +510,11 @@ class $modify(BotPlayLayer, PlayLayer) {
         }
         bool previousResetting = session.resetting;
         if (ours) session.resetting = true;
+        if (ours && (session.active || session.restoreTestMode)) {
+            auto count = gdbot::retireAttemptCircles(this);
+            if (count && session.attempt <= 3)
+                log::info("Retired {} circle effects before reset (actions, timers and delegates cleared)", count);
+        }
         PlayLayer::resetLevel();
         if (ours) session.resetting = previousResetting;
         if (ours && session.active) {
@@ -624,6 +630,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (session.owner == this) {
+            if (session.active || session.restoreTestMode) gdbot::retireAttemptCircles(this);
             clearProgressNotice();
             clearHiddenView();
             restoreSearchAudio();
@@ -637,6 +644,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void onExit() {
         if (session.owner == this) {
+            if (session.active || session.restoreTestMode) gdbot::retireAttemptCircles(this);
             clearProgressNotice();
             clearHiddenView();
             restoreSearchAudio();

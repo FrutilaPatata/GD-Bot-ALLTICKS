@@ -1,3 +1,11 @@
+# v0.1.22
+
+- Retire tracked circle effects before automated resets and assisted level exit.
+- Stop their pending actions and scheduled selectors, clear owner/follow callbacks, then unregister and detach them with strong snapshot references.
+- Address CCCircleWave::removeMeAndCleanup callbacks running after their level registry was reset.
+- Leave circles delegated to other owners and unrelated level-object actions untouched.
+- Add a delayed-circle-cleanup lifecycle regression test.
+
 # v0.1.21
 
 - Use the normal native resetLevel path for retries after the initial full restart.
