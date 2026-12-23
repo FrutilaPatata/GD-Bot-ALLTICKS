@@ -6,6 +6,7 @@
 #include "SearchPacing.hpp"
 #include "InputHistory.hpp"
 #include "SpeedControl.hpp"
+#include "NativeSpeed.hpp"
 #include <iostream>
 #include <functional>
 #include <set>
@@ -14,6 +15,56 @@
 
 void check(bool condition, char const* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkNativeSpeedsAndProgress() {
+    for (auto const& item : std::vector<std::pair<double, std::string>>{
+            {0.7, "0.5x"}, {0.9, "1x"}, {1.1, "2x"}, {1.3, "3x"}, {1.6, "4x"}})
+        check(gdbot::nativeSpeedName(item.first) == item.second, "native speed portal label incorrect");
+    check(gdbot::nativeSpeedName(double(1.1f)) == "2x", "float speed precision lost the X2 label");
+    check(gdbot::nativeSpeedName(2.0) == "custom(2)", "native X2 was confused with a literal multiplier");
+    check(gdbot::nativeSpeedName(std::numeric_limits<double>::quiet_NaN()) == "-" &&
+        gdbot::nativeSpeedName(0) == "-", "inactive native speed should be unknown");
+    gdbot::InputHistory history;
+    history.record(1, false, 0, 1, gdbot::InputMode::Wave, gdbot::InputMode::Ship, 0.9, 1.3);
+    history.record(1, false, 1, 0, gdbot::InputMode::Wave, gdbot::InputMode::Ship, 1.1, 1.3);
+    check(history.rows().size() == 1 && history.describe(1, true).find("P1/Wave@2x:10 P2/Ship@3x:00") != std::string::npos,
+        "input diagnostics lost current native speed or changed tick history");
+
+    auto run = [](gdbot::Search& search, size_t count) {
+        search.replay();
+        std::vector<uint8_t> input;
+        for (size_t i = 0; i < count; ++i) input.push_back(search.next());
+        return input;
+    };
+    gdbot::Search guided(0, false, true);
+    run(guided, 20); guided.observeProgress(100);
+    check(guided.advance(), "spatial backtracking did not create its first trial");
+    for (size_t click = 18; click > 10; --click) {
+        auto input = run(guided, 20);
+        check(input[click] == 1, "spatial backtracking moved the wrong initial click");
+        guided.observeProgress(100);
+        check(guided.advance(), "equal position failed to move a click earlier");
+    }
+    auto faster = run(guided, 18);
+    check(faster[10] == 1, "faster section lost the useful prefix");
+    guided.observeProgress(120); // Farther in space despite fewer elapsed ticks.
+    check(guided.advance(), "faster section failed to advance spatially");
+    auto next = run(guided, 24);
+    check(next[10] == 1 && next[16] == 1 && std::count(next.begin(), next.end(), 1) == 2,
+        "fewer ticks at a farther position discarded the successful prefix");
+    guided.observeProgress(120); // More ticks at the same obstacle is not progress.
+    check(guided.advance(), "same-position retry failed");
+    next = run(guided, 24);
+    check(next[10] == 1 && next[15] == 1 && std::count(next.begin(), next.end(), 1) == 2,
+        "extra elapsed ticks at the same position created a false new rescue");
+
+    gdbot::Search fallback(0, false, true);
+    run(fallback, 6); fallback.observeProgress(10); fallback.advance();
+    run(fallback, 10); fallback.observeProgress(std::numeric_limits<double>::quiet_NaN());
+    check(fallback.advance(), "unavailable spatial progress did not fall back to ticks");
+    next = run(fallback, 10);
+    check(next[4] == 1 && next[8] == 1, "tick fallback lost the original traversal");
 }
 
 void checkSpeedControl() {
@@ -889,6 +940,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
 }
 
 int main() {
+    checkNativeSpeedsAndProgress();
     checkSpeedControl();
     checkPlayerAvailability();
     checkRandomInputs();

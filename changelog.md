@@ -1,3 +1,12 @@
+# v0.1.18
+
+- Detect native speed-portal states per active player, separately from bot speedhack.
+- Show GD speed in the hidden header and input-history rows; log bounded distinct transitions with tick and level percent.
+- Use forward horizontal position for Death backtracking progress instead of relying only on elapsed ticks.
+- Preserve farther prefixes reached in fewer ticks and avoid false progress from extra ticks at the same obstacle.
+- Fall back to tick progress for reverse/sideways or unavailable position data; retain native 240 TPS physics/replays.
+- Added native-speed, history and position-progress regression tests; updated English guides.
+
 # v0.1.17
 
 - Added a live Speedhack toggle and native Toggle speedhack keybind (F8 by default).

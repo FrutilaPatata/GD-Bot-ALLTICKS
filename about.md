@@ -55,6 +55,19 @@ a level; verification continues normally. Old rows leave the visible area as new
 the number visible depends on screen size. Resets and verification preserve
 previous rows; starting a new search clears them.
 
+## Native speed detection
+
+GD speed portals are detected automatically for each active player. The black
+screen separates native **GD speed** (0.5x, 1x, 2x, 3x, 4x) from the bot's
+Speedhack rate. History rows show the latest speed, such as `Wave@2x`.
+Distinct transitions are logged with their tick and native level percent.
+Inputs and exported replays stay at 240 TPS; the game applies portal physics.
+
+In forward classic sections, Death backtracking uses horizontal position to
+recognize progress despite changing speeds. Fewer ticks can still mean a
+farther prefix; extra ticks at the same obstacle are not progress. Reverse or
+sideways sections fall back to tick-based behavior. Gameplay still needs testing.
+
 ## Results
 
 With **Random inputs** on, sampling can repeat candidates and does not prove

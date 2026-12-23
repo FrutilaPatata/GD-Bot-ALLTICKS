@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <limits>
+#include "NativeSpeed.hpp"
 #include <sstream>
 #include <string>
 
@@ -36,6 +38,8 @@ public:
         std::array<uint8_t, maxTicks> masks{};
         size_t count = 0;
         size_t write = 0;
+        double speed1 = std::numeric_limits<double>::quiet_NaN();
+        double speed2 = std::numeric_limits<double>::quiet_NaN();
         std::string bits(unsigned player) const {
             std::string out;
             out.reserve(count);
@@ -51,7 +55,9 @@ private:
 public:
     auto const& rows() const { return m_rows; }
     void record(uint64_t attempt, bool verifying, size_t tick, uint8_t mask,
-                InputMode player1, InputMode player2 = InputMode::Unknown) {
+                InputMode player1, InputMode player2 = InputMode::Unknown,
+                double speed1 = std::numeric_limits<double>::quiet_NaN(),
+                double speed2 = std::numeric_limits<double>::quiet_NaN()) {
         if (m_rows.empty() || m_rows.back().attempt != attempt ||
             m_rows.back().verifying != verifying || tick <= m_rows.back().tick) {
             if (m_rows.size() == maxRows) m_rows.pop_front();
@@ -61,6 +67,8 @@ public:
         row.tick = tick;
         row.player1 = player1;
         row.player2 = player2;
+        row.speed1 = speed1;
+        row.speed2 = speed2;
         row.masks[row.write] = mask & 3;
         row.write = (row.write + 1) % maxTicks;
         row.count = std::min(row.count + 1, maxTicks);
@@ -73,8 +81,14 @@ public:
             auto const& row = m_rows[i];
             if (i != m_rows.size() - count) out << '\n';
             out << '#' << row.run << " A" << row.attempt << (row.verifying ? " V" : " S")
-                << " t" << row.tick << " P1/" << inputModeName(row.player1) << ':' << row.bits(0);
-            if (twoPlayers) out << " P2/" << inputModeName(row.player2) << ':' << row.bits(1);
+                << " t" << row.tick << " P1/" << inputModeName(row.player1);
+            if (std::isfinite(row.speed1) && row.speed1 > 0) out << '@' << nativeSpeedName(row.speed1);
+            out << ':' << row.bits(0);
+            if (twoPlayers) {
+                out << " P2/" << inputModeName(row.player2);
+                if (std::isfinite(row.speed2) && row.speed2 > 0) out << '@' << nativeSpeedName(row.speed2);
+                out << ':' << row.bits(1);
+            }
         }
         return out.str();
     }

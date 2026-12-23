@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -18,8 +19,8 @@ inline bool incrementPattern(std::vector<uint8_t>& pattern, uint8_t choices) {
     return false;
 }
 
-// Exhaustive traversal or a death-guided click-backtracking heuristic.
-// Both assume deterministic simulation, starting from the same state.
+// Ordered traversal, death-guided backtracking, or random input sampling.
+// Pruning assumes deterministic simulation, starting from the same state.
 class Search {
     std::vector<uint8_t> m_path;
     size_t m_cursor = 0;
@@ -35,6 +36,7 @@ class Search {
         size_t firstTick;
         uint8_t holdMask;
         uint8_t held;
+        std::optional<double> progressAtDeath;
     };
     struct Rescue {
         size_t deathTick;
@@ -55,6 +57,7 @@ class Search {
         uint8_t groundedAtStart = 0;
         uint8_t airborneSeen = 0;
         uint8_t landed = 0;
+        std::optional<double> progressAtDeath;
         uint8_t heldState() const { return (mask & holdMask) ^ heldAtDeath; }
         size_t endTick() const {
             auto end = (mask & holdMask) ? deathTick : clickTick + 1;
@@ -71,9 +74,16 @@ class Search {
     uint8_t m_robotPlayers = 0;
     std::array<size_t, 2> m_robotStarts{};
     std::vector<Rescue> m_rescues;
+    std::optional<double> m_deathProgress;
     // The numeric successor of the latest completion. Death rescues retain
     // its earlier input states, replacing only the suffix being explored.
     std::vector<uint8_t> m_guidedBase;
+
+    bool madeProgress(Rescue const& previous, size_t deathTick) const {
+        if (m_deathProgress && previous.progressAtDeath)
+            return *m_deathProgress > *previous.progressAtDeath + 0.01;
+        return deathTick > previous.deathTick;
+    }
 
     uint8_t playersAt(size_t tick) const {
         return tick < m_observedPlayers.size() ? m_observedPlayers[tick] : m_availablePlayers;
@@ -102,6 +112,7 @@ class Search {
         m_guidedBase.clear();
         m_observedHoldModes.clear();
         m_observedPlayers.clear();
+        m_deathProgress.reset();
         return true; // Random sampling cannot establish that the tree is exhausted.
     }
 
@@ -149,6 +160,7 @@ class Search {
                     m_rescues.push_back({trial.deathTick, trial.deathTick - 1, firstChoice,
                         trial.holdMask, trial.firstTick, trial.held, true});
                     m_rescues.back().probeOnly = true;
+                    m_rescues.back().progressAtDeath = trial.progressAtDeath;
                     rebuildGuidedPath();
                     return true;
                 }
@@ -186,11 +198,16 @@ class Search {
         uint8_t stateBeforeDeath = deathTick != 0 && deathTick - 1 < m_path.size()
             ? m_path[deathTick - 1] : m_previousInput;
         if (!m_rescues.empty() && m_rescues.back().probeOnly) {
-            if (deathTick <= m_rescues.back().deathTick) {
+            if (!madeProgress(m_rescues.back(), deathTick)) {
                 auto observedDeath = m_rescues.back().deathTick;
+                auto observedProgress = m_rescues.back().progressAtDeath;
                 m_rescues.pop_back();
-                if (!m_rescues.empty())
+                if (!m_rescues.empty()) {
                     m_rescues.back().deathTick = std::max(m_rescues.back().deathTick, observedDeath);
+                    if (observedProgress)
+                        m_rescues.back().progressAtDeath = m_rescues.back().progressAtDeath
+                            ? std::max(*m_rescues.back().progressAtDeath, *observedProgress) : *observedProgress;
+                }
                 return moveClickEarlier();
             }
             // A probe that survives farther becomes part of the retained prefix.
@@ -202,13 +219,14 @@ class Search {
             uint8_t robots = previous.mask & previous.robotMask & m_robotPlayers;
             bool jumpFinished = robots && (previous.landed & robots) == robots;
             bool jumpAccepted = robots && (previous.groundedAtStart & previous.airborneSeen & robots) == robots;
-            if (robots && !jumpFinished && (previous.robotGrowing || jumpAccepted || deathTick > previous.deathTick) &&
+            if (robots && !jumpFinished && (previous.robotGrowing || jumpAccepted || madeProgress(previous, deathTick)) &&
                     previous.clickTick + previous.robotDuration < deathTick) {
                 // Robot: first find a useful one-tick jump, then increase its
                 // duration one tick at a time until the jump is completed.
                 ++previous.robotDuration;
                 previous.robotGrowing = true;
                 previous.deathTick = deathTick;
+                previous.progressAtDeath = m_deathProgress;
                 rebuildGuidedPath();
                 return true;
             }
@@ -222,10 +240,10 @@ class Search {
             if (continuous && ((m_previousInput ^ previous.heldState()) & continuous) == 0) {
                 if (deathTick > previous.clickTick + 1 && deathTick - 1 >= currentModeStart)
                     previous.opposite = OppositeTrial{deathTick, currentModeStart, m_holdPlayers,
-                        uint8_t(stateBeforeDeath & m_holdPlayers)};
+                        uint8_t(stateBeforeDeath & m_holdPlayers), m_deathProgress};
             }
         }
-        if (m_rescues.empty() || deathTick > m_rescues.back().deathTick) {
+        if (m_rescues.empty() || madeProgress(m_rescues.back(), deathTick)) {
             bool splitParent = m_continuousBacktracking && !m_rescues.empty() && m_rescues.back().holdMask != 0;
             size_t firstAllowed = m_rescues.empty() ? 0 :
                 (splitParent ? m_rescues.back().clickTick + 1 : m_rescues.back().endTick());
@@ -248,6 +266,7 @@ class Search {
                     uint8_t(m_continuousBacktracking ? stateBeforeDeath & m_holdPlayers : 0), splitParent});
                 m_rescues.back().probeOnly = probe;
                 m_rescues.back().robotMask = m_robotPlayers;
+                m_rescues.back().progressAtDeath = m_deathProgress;
                 rebuildGuidedPath();
                 return true;
             }
@@ -260,6 +279,10 @@ public:
       : m_limit(ticks), m_choices(twoPlayers ? 4 : 2), m_deathBacktracking(!randomInputs && deathBacktracking),
         m_continuousBacktracking(!randomInputs && deathBacktracking && continuousBacktracking),
         m_randomInputs(randomInputs), m_random(randomSeed), m_inputChoice(0, m_choices - 1) {}
+    void observeProgress(double position) {
+        if (std::isfinite(position)) m_deathProgress = position;
+        else m_deathProgress.reset();
+    }
     bool randomInputs() const { return m_randomInputs; }
     bool deathBacktracking() const { return m_deathBacktracking; }
     bool continuousBacktracking() const { return m_continuousBacktracking; }
@@ -355,6 +378,6 @@ public:
         }
         return false;
     }
-    void replay() { m_cursor = 0; }
+    void replay() { m_cursor = 0; m_deathProgress.reset(); }
 };
 }

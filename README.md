@@ -132,6 +132,29 @@ Silicate's playback, recording and input assists while GD-Bot controls the level
 
 ## Search behavior and limits
 
+### Native speed portals
+
+The bot observes each active player's native `m_playerSpeed` every input tick
+and labels the standard portal states **0.5×, 1×, 2×, 3× and 4×**. Unknown
+positive values are shown as custom speeds. These are the game's portal names;
+**GD speed** is separate from the bot's **Speedhack** rate. GD applies the portal
+physics itself; inputs and SLC replays remain at 240 TPS.
+
+The hidden screen shows current GD speeds separately from Bot rate. Each history
+row adds the player's latest native speed, for example `P1/Wave@2x:001100...`.
+The Geode log records up to 32 distinct speed transitions per search, with the
+input tick, native level percent and raw speed values. Resets start fresh live
+speed observations without logging the reset as a portal transition.
+
+For **Death backtracking**, forward-moving classic sections now compare the
+player's horizontal position at failure to decide whether a prefix got farther.
+Reaching a farther position in fewer ticks after a speed change can retain the
+prefix; spending more ticks at the same obstacle does not create false progress.
+Reverse/sideways movement or unavailable position data falls back to tick-based
+progress. This is a heuristic improvement and does not guarantee solving a
+speed-portal section. Random sampling and ordered enumeration retain their
+own candidate-generation rules.
+
 ### Player availability
 
 **Independent player 2 inputs** respects both the level's two-player setting
@@ -176,7 +199,7 @@ continues to show the issued random inputs and exact verification replay.
 Turn off **Random inputs** to enable this strategy.
 
 The default strategy starts with no clicks. After dying at tick D, it tries
-a one-tick jump state at D−1. If that attempt dies without getting past D,
+a one-tick jump state at D−1. If that attempt dies without advancing farther,
 the trial click moves one tick earlier. Once a prefix survives past the old
 death tick, the next death starts another trial click while keeping the earlier
 successful clicks. If all positions for that click fail, it backtracks to the
@@ -507,6 +530,9 @@ cmake --build build-tests --parallel 2
 ctest --test-dir build-tests --output-on-failure
 ```
 
+Native-speed tests cover all standard portal labels, custom/unknown values,
+speed history, farther positions reached in fewer ticks, same-position deaths
+after more ticks, and fallback when positional progress is unavailable.
 Random-input tests cover P1/P2 mask ranges, reproducible controller seeds,
 exact verification without consuming random draws, fresh retries after death,
 completion and tick limits, and continued sampling after all-ones patterns.

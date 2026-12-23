@@ -16,9 +16,13 @@
 #include "SearchPacing.hpp"
 #include "InputHistory.hpp"
 #include "SpeedControl.hpp"
+#include "NativeSpeed.hpp"
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <limits>
+#include <set>
+#include <tuple>
 #include <random>
 #include <sstream>
 
@@ -60,6 +64,8 @@ struct Session {
     bool resyncHeld = false;
     bool historyTwoPlayers = false;
     std::array<uint8_t, 2> controlModes{};
+    std::array<double, 2> nativeSpeeds{std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN()};
+    std::set<std::tuple<unsigned, std::string, std::string>> speedTransitions;
 } session;
 gdbot::AudioSpeed<FMOD::ChannelGroup> searchAudio;
 Ref<CCLayerColor> hiddenScreen;
@@ -118,6 +124,26 @@ gdbot::InputMode diagnosticMode(PlayerObject* player) {
     return gdbot::InputMode::Cube;
 }
 
+double forwardSearchPosition(PlayLayer* layer) {
+    auto player = layer ? layer->m_player1 : nullptr;
+    if (!player || player->m_isGoingLeft || player->m_isSideways)
+        return std::numeric_limits<double>::quiet_NaN();
+    return player->getPositionX();
+}
+
+void observeNativeSpeed(PlayerObject* player, unsigned index, size_t tick) {
+    auto speed = player ? double(player->m_playerSpeed) : std::numeric_limits<double>::quiet_NaN();
+    auto previous = session.nativeSpeeds[index];
+    session.nativeSpeeds[index] = speed;
+    if (!std::isfinite(speed) || !std::isfinite(previous) || std::abs(speed - previous) < 0.001) return;
+    auto before = gdbot::nativeSpeedName(previous);
+    auto after = gdbot::nativeSpeedName(speed);
+    if (before == after) return;
+    if (session.speedTransitions.size() < 32 && session.speedTransitions.emplace(index, before, after).second)
+        log::info("Native P{} speed changed {} -> {} at input tick {}, level progress {:.2f}% (raw {} -> {})",
+            index + 1, before, after, tick, session.owner->getCurrentPercent(), previous, speed);
+}
+
 void drawHiddenStatus() {
     auto size = CCDirector::sharedDirector()->getWinSize();
     if (!hiddenScreen) {
@@ -144,15 +170,17 @@ void drawHiddenStatus() {
     };
     hiddenStatus->setPosition({size.width / 2, size.height - 8.f});
     auto speed = session.pacing.maximum() ? std::string("Maximum") : fmt::format("{}x", session.pacing.speed());
-    auto text = fmt::format("GD-Bot - {}\nSpeed: {} | Attempt: {} | Ticks: {} | Exports: {}\nSpeedhack: ON (locked) | Esc: pause",
-        session.search->randomInputs() ? "Random inputs" : "Hidden search", speed, session.attempt, session.inputs.size(), session.exported);
+    auto text = fmt::format("GD-Bot - {}\nBot rate: {} | Attempt: {} | Ticks: {} | Exports: {}\nGD speed: P1 {} | P2 {}\nSpeedhack: ON (locked) | Esc: pause",
+        session.search->randomInputs() ? "Random inputs" : "Hidden search", speed, session.attempt,
+        session.inputs.size(), session.exported, gdbot::nativeSpeedName(session.nativeSpeeds[0]),
+        gdbot::nativeSpeedName(session.nativeSpeeds[1]));
     hiddenStatus->setString(text.c_str());
     fit(hiddenStatus, 0.3f);
-    hiddenHistoryCaption->setPosition({10.f, size.height - 53.f});
+    hiddenHistoryCaption->setPosition({10.f, size.height - 67.f});
     fit(hiddenHistoryCaption, 0.7f);
     // Keep the newest row at the bottom. As trials are appended, old rows
     // move up and leave the visible area; the retained history is bounded.
-    auto rows = size_t(std::clamp(std::floor(std::max(0.f, size.height - 90.f) / (17.f * 0.7f)), 1.f, 30.f));
+    auto rows = size_t(std::clamp(std::floor(std::max(0.f, size.height - 105.f) / (17.f * 0.7f)), 1.f, 30.f));
     auto history = session.inputHistory.describe(rows, session.historyTwoPlayers);
     hiddenHistory->setString(history.c_str());
     hiddenHistory->setPosition({10.f, 10.f});
@@ -310,12 +338,15 @@ class $modify(BotCommands, GJBaseGameLayer) {
             if (halfTick || !std::isfinite(dt) || std::abs(dt - 1.f / 240.f) > 0.00001f) {
                 stop("GD-Bot: requires 240 TPS without half ticks");
             } else if (!session.verification.replaying() && session.search->atLimit()) {
+                session.search->observeProgress(forwardSearchPosition(session.owner));
                 session.failed = true;
                 session.hitTickLimit = true;
                 session.pendingReset = true;
             } else {
                 bool independentP2 = session.historyTwoPlayers && m_gameState.m_isDualMode && m_player2;
                 uint8_t availablePlayers = independentP2 ? 3 : 1;
+                observeNativeSpeed(m_player1, 0, session.inputs.size());
+                observeNativeSpeed(independentP2 ? m_player2 : nullptr, 1, session.inputs.size());
                 uint8_t mask;
                 if (session.verification.replaying()) {
                     auto const& candidate = session.verification.solution();
@@ -371,7 +402,8 @@ class $modify(BotCommands, GJBaseGameLayer) {
                 session.resyncHeld = false;
                 if (session.hideLevel)
                     session.inputHistory.record(session.attempt, session.verification.replaying(),
-                        session.inputs.size() - 1, mask, diagnosticMode(m_player1), diagnosticMode(independentP2 ? m_player2 : nullptr));
+                        session.inputs.size() - 1, mask, diagnosticMode(m_player1), diagnosticMode(independentP2 ? m_player2 : nullptr),
+                        session.nativeSpeeds[0], session.nativeSpeeds[1]);
             }
         }
         GJBaseGameLayer::processCommands(dt, halfTick, lastTick);
@@ -436,6 +468,7 @@ class $modify(BotPlayLayer, PlayLayer) {
             session.inputs.clear();
             session.resyncHeld = false;
             session.controlModes = {};
+            session.nativeSpeeds.fill(std::numeric_limits<double>::quiet_NaN());
             if (session.active) {
                 session.search->replay();
                 session.verification.onReset();
@@ -466,12 +499,15 @@ class $modify(BotPlayLayer, PlayLayer) {
     }
 
     void destroyPlayer(PlayerObject* player, GameObject* object) {
+        auto position = session.owner == this && session.active ? forwardSearchPosition(this)
+            : std::numeric_limits<double>::quiet_NaN();
         PlayLayer::destroyPlayer(player, object);
         if (session.owner == this && session.active && !searchPaused() && !session.pendingReset && player->m_isDead) {
             if (session.verification.replaying()) {
                 stop("GD-Bot: solution died during verification");
                 return;
             }
+            session.search->observeProgress(position);
             session.failed = true;
             session.pendingReset = true;
         }
