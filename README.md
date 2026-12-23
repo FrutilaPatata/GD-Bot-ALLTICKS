@@ -400,8 +400,8 @@ The search traverses the input tree in depth-first order and replays each prefix
 from the beginning using the game's physics. Death and the first level completion
 both end a branch. Inputs after completion do not form a different 0%–100%
 solution. Finish signals are captured before the completion animation, including
-classic End triggers. Resets use a full restart between complete game updates,
-outside collision handling and postUpdate. Delayed level-complete callbacks are
+classic End triggers. Resets are queued to the next frame, before scheduler
+traversal, outside collision handling, postUpdate and the game-update loop. Delayed level-complete callbacks are
 ignored while the bot is active; they cannot verify a candidate.
 Verification waits until the current physics batch has finished before checking
 for a timeout. Any remaining ticks in that batch keep the final button state.
@@ -577,3 +577,5 @@ The Windows build and core tests passed in
 [GitHub Actions](https://github.com/FrutilaPatata/GD-Bot-ALLTICKS/actions/runs/51096821808).
 The v0.1.0 package was also checked for its manifest and Windows x64 DLL.
 **In-game behavior and playback in Silicate still need validation.**
+
+Automatic retries yield to the next frame. Resets and attempt transitions are queued through Geode before the scheduler traverses its targets, rather than rebuilding nodes inside the game-update loop. Stop, a manual reset, a new run or leaving the level cancels old queued work. Pending retries stay paused until Resume.

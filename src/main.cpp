@@ -8,6 +8,7 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include "PauseControls.hpp"
+#include "DeferredGate.hpp"
 #include <Geode/fmod/fmod.hpp>
 #include "Search.hpp"
 #include "Replay.hpp"
@@ -68,6 +69,7 @@ struct Session {
     std::array<double, 2> nativeSpeeds{std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN()};
     std::set<std::tuple<unsigned, std::string, std::string>> speedTransitions;
 } session;
+gdbot::DeferredGate restartGate;
 gdbot::AudioSpeed<FMOD::ChannelGroup> searchAudio;
 Ref<CCLayerColor> hiddenScreen;
 Ref<CCLabelBMFont> hiddenStatus;
@@ -242,14 +244,26 @@ void cancelDelayedRestart() {
 
 void restartAttempt() {
     if (!session.owner) return;
-    auto owner = session.owner;
-    bool previous = session.resetting;
-    session.resetting = true;
-    owner->fullReset();
-    if (session.owner == owner) session.resetting = previous;
+    session.pendingReset = true;
+    cancelDelayedRestart();
+    auto ticket = restartGate.request();
+    if (!ticket) return;
+    Ref<PlayLayer> owner = session.owner;
+    geode::queueInMainThread([owner, ticket = *ticket] {
+        if (!restartGate.take(ticket) || session.owner != owner.data() || !session.pendingReset) return;
+        if (searchPaused()) return; // Resume will request the still-pending reset.
+        if (CCScheduler::get()->m_bUpdateHashLocked) { restartAttempt(); return; }
+        if (session.attempt <= 3) log::info("Deferred reset outside scheduler traversal: attempt {}", session.attempt);
+        cancelDelayedRestart();
+        bool previous = session.resetting;
+        session.resetting = true;
+        owner->fullReset();
+        if (session.owner == owner.data()) session.resetting = previous;
+    });
 }
 
 void stop(std::string const& message, bool resetAttempt = true) {
+    restartGate.cancel();
     session.active = false;
     clearProgressNotice();
     clearHiddenView();
@@ -279,9 +293,13 @@ class $modify(BotCommands, GJBaseGameLayer) {
     void update(float dt) {
         auto searching = [this] {
             return session.active && static_cast<GJBaseGameLayer*>(this) == session.owner
-                && !session.resetting && !searchPaused();
+                && !session.resetting && !session.pendingReset && !searchPaused();
         };
         bool ours = static_cast<GJBaseGameLayer*>(this) == session.owner;
+        if (ours && session.pendingReset && !session.resetting && !searchPaused()) {
+            restartAttempt();
+            return;
+        }
         if (!ours || !session.active || session.resetting) {
             GJBaseGameLayer::update(dt);
             return;
@@ -293,10 +311,6 @@ class $modify(BotCommands, GJBaseGameLayer) {
         if (!session.pacing.beginFrame(dt)) {
             restoreSearchAudio();
             return;
-        }
-        if (session.pendingReset) {
-            cancelDelayedRestart();
-            restartAttempt();
         }
         if (!searching()) return;
         syncSearchAudio(true);
@@ -315,11 +329,11 @@ class $modify(BotCommands, GJBaseGameLayer) {
                     session.verification.solution().size(), session.inputs.size(), m_gameState.m_currentProgress);
                 stop("GD-Bot: solution could not be reproduced");
             }
-            // A finish may occur inside a physics tick. Complete that entire
-            // update before restarting; postUpdate is still inside the batch.
+            // The entire scheduler traversal must finish before a reset can
+            // remove/recreate nodes that other mods also schedule.
             if (session.owner == static_cast<GJBaseGameLayer*>(this) && !searchPaused() && !session.resetting && session.pendingReset) {
-                cancelDelayedRestart();
                 restartAttempt();
+                break;
             }
             if (std::chrono::steady_clock::now() >= deadline) break;
         }
@@ -435,6 +449,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void resetLevel() {
         bool ours = session.owner == this;
+        if (ours) restartGate.cancel();
         if (ours && session.active && (session.failed || session.completed)) {
             bool more = session.completed ? session.search->advance(session.verification.solution().size()) :
                 (session.hitTickLimit ? session.search->advanceAtLimit() : session.search->advance());
@@ -604,6 +619,7 @@ class $modify(BotPlayLayer, PlayLayer) {
             restoreSearchAudio();
             session.active = false;
             releaseButtons();
+            restartGate.cancel();
             session = Session{};
         }
         PlayLayer::onQuit();
@@ -614,6 +630,7 @@ class $modify(BotPlayLayer, PlayLayer) {
             clearProgressNotice();
             clearHiddenView();
             restoreSearchAudio();
+            restartGate.cancel();
             session = Session{};
         }
         PlayLayer::onExit();
@@ -673,6 +690,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         restoreSearchAudio();
         clearProgressNotice();
         clearHiddenView();
+        restartGate.cancel();
         session = Session{};
         session.owner = play;
         session.hideLevel = Mod::get()->getSettingValue<bool>("hide-level");
@@ -723,6 +741,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         log::info("Speedhack: {}; configured speed: {}; effective speed: {}; hidden lock: {}",
             session.speedControl.enabled(), speed, session.pacing.speed(), session.speedControl.locked());
         session.active = true;
+        session.pendingReset = true;
         play->m_isTestMode = true;
         // All attempts must reset under the same unpaused conditions, including
         // the first search started from the pause menu.

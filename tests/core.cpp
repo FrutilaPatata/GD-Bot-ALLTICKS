@@ -1,3 +1,4 @@
+#include "DeferredGate.hpp"
 #include "Search.hpp"
 #include "Replay.hpp"
 #include "InputTrace.hpp"
@@ -939,7 +940,27 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
     check(exported == expected, "collection missed or invented a winning path");
 }
 
+void checkDeferredTransitions() {
+    gdbot::DeferredGate gate;
+    auto death = gate.request();
+    check(death.has_value(), "death did not queue a transition");
+    check(!gate.request(), "one death queued two transitions");
+    check(gate.take(*death), "queued death transition was lost");
+    check(!gate.take(*death), "death transition ran twice");
+    auto stopped = gate.request();
+    gate.cancel();
+    auto newRun = gate.request();
+    check(newRun.has_value() && !gate.take(*stopped), "old run callback survived Stop/new Start");
+    check(!gate.request(), "stale callback consumed the new run ticket");
+    check(gate.take(*newRun), "new run transition was cancelled by an old callback");
+    auto exiting = gate.request();
+    gate.cancel();
+    check(!gate.take(*exiting), "level exit/manual reset left a valid callback");
+
+}
+
 int main() {
+    checkDeferredTransitions();
     checkNativeSpeedsAndProgress();
     checkSpeedControl();
     checkPlayerAvailability();
