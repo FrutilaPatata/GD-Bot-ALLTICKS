@@ -9,6 +9,7 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include "PauseControls.hpp"
 #include "DeferredGate.hpp"
+#include "SchedulerAudit.hpp"
 #include <Geode/fmod/fmod.hpp>
 #include "Search.hpp"
 #include "Replay.hpp"
@@ -33,6 +34,8 @@ using namespace geode::prelude;
 namespace {
 struct Session {
     PlayLayer* owner = nullptr;
+    bool initialReset = true;
+    gdbot::SchedulerAudit schedulerAudit;
     std::unique_ptr<gdbot::Search> search;
     std::vector<uint8_t> inputs;
     gdbot::Verification verification;
@@ -257,8 +260,15 @@ void restartAttempt() {
         cancelDelayedRestart();
         bool previous = session.resetting;
         session.resetting = true;
-        owner->fullReset();
-        if (session.owner == owner.data()) session.resetting = previous;
+        bool initial = session.initialReset;
+        session.initialReset = false;
+        session.schedulerAudit.inspect("before restart");
+        if (initial) owner->fullReset();
+        else owner->resetLevel(); // Match the native normal-mode death retry.
+        if (session.owner == owner.data()) {
+            session.schedulerAudit.inspect("after restart");
+            session.resetting = previous;
+        }
     });
 }
 
