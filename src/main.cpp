@@ -721,6 +721,10 @@ class $modify(BotPauseLayer, PauseLayer) {
         if (session.active) return;
         auto play = PlayLayer::get();
         if (!play) return;
+        if (play->m_player1 && play->m_player1->m_isDead) {
+            FLAlertLayer::create("GD-Bot", "Resume and let the current death animation finish, then pause and start the bot. This avoids a competing reset.", "OK")->show();
+            return;
+        }
         auto speed = Mod::get()->getSettingValue<double>("search-speed");
         if (!std::isfinite(speed) || speed < 0.0) {
             FLAlertLayer::create("GD-Bot", "Search speed must be finite and non-negative. Use 0 for maximum speed.", "OK")->show();
