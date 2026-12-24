@@ -1,6 +1,3 @@
-#include "DeferredGate.hpp"
-#include "CircleLifecycle.hpp"
-#include "NativeRetry.hpp"
 #include "Search.hpp"
 #include "Replay.hpp"
 #include "InputTrace.hpp"
@@ -942,81 +939,7 @@ void checkAllSolutions(bool twoPlayers, bool automaticEnd = false) {
     check(exported == expected, "collection missed or invented a winning path");
 }
 
-void checkDeferredTransitions() {
-    gdbot::DeferredGate gate;
-    auto death = gate.request();
-    check(death.has_value(), "death did not queue a transition");
-    check(!gate.request(), "one death queued two transitions");
-    check(gate.take(*death), "queued death transition was lost");
-    check(!gate.take(*death), "death transition ran twice");
-    auto stopped = gate.request();
-    gate.cancel();
-    auto newRun = gate.request();
-    check(newRun.has_value() && !gate.take(*stopped), "old run callback survived Stop/new Start");
-    check(!gate.request(), "stale callback consumed the new run ticket");
-    check(gate.take(*newRun), "new run transition was cancelled by an old callback");
-    auto exiting = gate.request();
-    gate.cancel();
-    check(!gate.take(*exiting), "level exit/manual reset left a valid callback");
-
-}
-
-void checkCircleLifecycle() {
-    struct Owner { bool alive = true; int callbacks = 0; } level;
-    struct FakeWave {
-        Owner* m_delegate;
-        Owner* m_target;
-        bool action = true, timer = true, parent = true;
-        bool removedWithCleanup = false;
-        void stopAllActions() { action = false; }
-        void unscheduleAllSelectors() { timer = false; }
-        void removeFromParentAndCleanup(bool cleanup) { parent = false; removedWithCleanup = cleanup; }
-        void advance() {
-            if (action && m_delegate) {
-                check(m_delegate->alive, "circle callback reached a destroyed level registry");
-                ++m_delegate->callbacks;
-            }
-            if (timer && m_target) check(m_target->alive, "circle timer followed a destroyed target");
-        }
-    };
-    FakeWave retired{&level, &level};
-    FakeWave ordinary{&level, &level};
-    ordinary.advance();
-    check(level.callbacks == 1, "unrelated live circle was changed");
-    gdbot::retireCircle(retired);
-    check(retired.removedWithCleanup && !retired.parent, "retired circle was not detached with cleanup");
-    check(!retired.action && !retired.timer && !retired.m_delegate && !retired.m_target,
-        "retired circle retained an asynchronous callback");
-    level.alive = false;
-    retired.advance(); // A later action-manager/timer pass must not call the old owner.
-    gdbot::retireCircle(retired); // Cleanup remains harmless if exit follows reset.
-    retired.advance();
-    check(level.callbacks == 1, "retired circle still invoked its former owner");
-}
-
-void checkNativeRetry() {
-    gdbot::NativeRetry retry;
-    check(!retry.waiting() && !retry.takeResult(), "playing state produced a death result");
-    check(retry.beginDeath() && retry.waiting(), "death did not enter native waiting state");
-    check(!retry.beginDeath(), "duplicate player death created a second retry");
-    check(!retry.tick(0.2), "normal death animation timed out early");
-    check(retry.takeResult() && !retry.takeResult(), "death result was not consumed exactly once");
-    check(retry.waiting(), "scoring forced an early reset before the native callback");
-    retry.reset(); // The real native reset callback starts the next attempt.
-    check(!retry.waiting() && !retry.takeResult(), "native reset retained stale death state");
-    check(!retry.tick(10), "ordinary play triggered a retry timeout");
-    check(retry.beginDeath() && retry.takeResult(), "next attempt lost its own death result");
-    check(!retry.tick(4.9), "native retry timeout occurred too early");
-    check(!retry.tick(-1) && !retry.tick(std::numeric_limits<double>::quiet_NaN()), "invalid deltas changed native wait");
-    check(retry.tick(0.2), "missing native retry did not time out");
-    retry.reset(); // Stop/new Start cancels the pending result as well.
-    check(retry.beginDeath() && retry.takeResult() && !retry.tick(0.1), "new run inherited the old timeout");
-}
-
 int main() {
-    checkNativeRetry();
-    checkCircleLifecycle();
-    checkDeferredTransitions();
     checkNativeSpeedsAndProgress();
     checkSpeedControl();
     checkPlayerAvailability();

@@ -400,8 +400,8 @@ The search traverses the input tree in depth-first order and replays each prefix
 from the beginning using the game's physics. Death and the first level completion
 both end a branch. Inputs after completion do not form a different 0%–100%
 solution. Finish signals are captured before the completion animation, including
-classic End triggers. Resets are queued to the next frame, before scheduler
-traversal, outside collision handling, postUpdate and the game-update loop. Delayed level-complete callbacks are
+classic End triggers. Resets use a full restart between complete game updates,
+outside collision handling and postUpdate. Delayed level-complete callbacks are
 ignored while the bot is active; they cannot verify a candidate.
 Verification waits until the current physics batch has finished before checking
 for a timeout. Any remaining ticks in that batch keep the final button state.
@@ -577,17 +577,3 @@ The Windows build and core tests passed in
 [GitHub Actions](https://github.com/FrutilaPatata/GD-Bot-ALLTICKS/actions/runs/51096821808).
 The v0.1.0 package was also checked for its manifest and Windows x64 DLL.
 **In-game behavior and playback in Silicate still need validation.**
-
-Automatic retries yield to the next frame. Resets and attempt transitions are queued through Geode before the scheduler traverses its targets, rather than rebuilding nodes inside the game-update loop. Stop, a manual reset, a new run or leaving the level cancels old queued work. Pending retries stay paused until Resume.
-
-The initial Start uses a full restart. Subsequent retries use the native normal-mode `resetLevel` route instead of repeatedly clearing full-restart/checkpoint state. The first three resets record read-only scheduler diagnostics in the Geode log, including any active target with an invalid update callback. These diagnostics do not remove callbacks or disable other mods.
-
-Before a forced assisted reset, tracked circle effects have their actions and scheduled callbacks cancelled and their owner/follow pointers cleared. They are then detached and removed from the level's circle registry while retained by a temporary snapshot. This prevents delayed death/transition-circle cleanup from reaching a registry that has already been reset. Circles delegated to another owner are left alone.
-
-### Native death retries and crash context
-
-After death, the bot records the attempt result and lets the existing native death animation issue the next reset. It does not cancel that callback or force an additional reset. Inputs remain suspended until the native reset arrives, and death-effect time runs at the normal engine rate even during accelerated search. If the callback does not arrive within five unpaused seconds, the bot stops with a message instead of forcing another reset. Initial Start, completion and explicit tick limits still use queued resets.
-
-While a bot is active, a small Windows exception observer can save `diagnostics/runtime-crash-PID-TIME.txt` in the mod's save directory for the known invalid scheduler-dispatch failure. It records register addresses and the last observed target class/module without patching code, adding breakpoints, changing registers or suppressing the normal crash handler. It is removed on Stop, quit and level exit. These diagnostics do not monitor ordinary play.
-
-Start is blocked while the player is already dead: Resume, let the native death retry finish, then pause and start the bot. This also prevents Stop followed by Start from competing with an old death callback.

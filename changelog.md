@@ -1,3 +1,10 @@
+# v0.1.24
+
+- Restore search, reset, pause and verification behavior from v0.1.19, before the GD-AI crash investigation.
+- Remove the experimental retry lifecycle, circle cleanup and crash-observer changes from GD-Bot.
+- Keep the compact pause-menu launcher and separate control panel.
+- Leave search settings, saved replays and algorithms unchanged from the working baseline.
+
 # v0.1.23
 
 - Block Start on an already-dead player until the native retry finishes.
