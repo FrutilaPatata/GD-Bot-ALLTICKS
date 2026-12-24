@@ -11,6 +11,8 @@
 #include "DeferredGate.hpp"
 #include "SchedulerAudit.hpp"
 #include "AttemptEffects.hpp"
+#include "NativeRetry.hpp"
+#include "RuntimeCrash.hpp"
 #include <Geode/fmod/fmod.hpp>
 #include "Search.hpp"
 #include "Replay.hpp"
@@ -36,6 +38,7 @@ namespace {
 struct Session {
     PlayLayer* owner = nullptr;
     bool initialReset = true;
+    gdbot::NativeRetry nativeRetry;
     gdbot::SchedulerAudit schedulerAudit;
     std::unique_ptr<gdbot::Search> search;
     std::vector<uint8_t> inputs;
@@ -74,6 +77,7 @@ struct Session {
     std::set<std::tuple<unsigned, std::string, std::string>> speedTransitions;
 } session;
 gdbot::DeferredGate restartGate;
+gdbot::RuntimeCrash runtimeCrash;
 gdbot::AudioSpeed<FMOD::ChannelGroup> searchAudio;
 Ref<CCLayerColor> hiddenScreen;
 Ref<CCLabelBMFont> hiddenStatus;
@@ -247,7 +251,7 @@ void cancelDelayedRestart() {
 }
 
 void restartAttempt() {
-    if (!session.owner) return;
+    if (!session.owner || session.nativeRetry.waiting()) return;
     session.pendingReset = true;
     cancelDelayedRestart();
     auto ticket = restartGate.request();
@@ -274,6 +278,9 @@ void restartAttempt() {
 }
 
 void stop(std::string const& message, bool resetAttempt = true) {
+    runtimeCrash.disarm();
+    bool nativeDeath = session.nativeRetry.waiting();
+    session.nativeRetry.reset();
     restartGate.cancel();
     session.active = false;
     clearProgressNotice();
@@ -285,7 +292,7 @@ void stop(std::string const& message, bool resetAttempt = true) {
     session.hitTickLimit = false;
     session.completed = false;
     session.verification.clear();
-    if (!resetAttempt) cancelDelayedRestart();
+    if (!resetAttempt && !nativeDeath) cancelDelayedRestart();
     log::info("GD-Bot: {}", message);
     Notification::create(fmt::format("{} ({} exported)", message, session.exported), NotificationIcon::Info, 6.f)->show();
 }
@@ -307,6 +314,15 @@ class $modify(BotCommands, GJBaseGameLayer) {
                 && !session.resetting && !session.pendingReset && !searchPaused();
         };
         bool ours = static_cast<GJBaseGameLayer*>(this) == session.owner;
+        if (ours && session.active && session.nativeRetry.waiting() && !session.resetting) {
+            session.schedulerAudit.stage("waiting for native death reset");
+            restoreSearchAudio();
+            if (searchPaused()) return;
+            GJBaseGameLayer::update(dt); // Let the native death action finish normally.
+            if (session.owner == static_cast<GJBaseGameLayer*>(this) && session.active && session.nativeRetry.tick(dt))
+                stop("GD-Bot: native retry did not arrive; restart the level manually", false);
+            return;
+        }
         if (ours && session.pendingReset && !session.resetting && !searchPaused()) {
             restartAttempt();
             return;
@@ -442,7 +458,7 @@ class $modify(BotPlayLayer, PlayLayer) {
         if (ours) {
             session.pacing.pause();
             restoreSearchAudio();
-            cancelDelayedRestart();
+            if (!session.nativeRetry.waiting()) cancelDelayedRestart();
         }
         PlayLayer::pauseGame(unfocused);
         if (ours && !m_isPaused && session.active) session.pacing.resume();
@@ -460,7 +476,14 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void resetLevel() {
         bool ours = session.owner == this;
-        if (ours) restartGate.cancel();
+        bool nativeDeath = ours && session.nativeRetry.waiting();
+        if (ours && session.active && nativeDeath) session.schedulerAudit.inspect("before native death reset");
+        if (ours) {
+            restartGate.cancel();
+            if (nativeDeath) session.nativeRetry.takeResult();
+            session.nativeRetry.reset();
+            session.pacing.setSpeed(session.pacing.speed());
+        }
         if (ours && session.active && (session.failed || session.completed)) {
             bool more = session.completed ? session.search->advance(session.verification.solution().size()) :
                 (session.hitTickLimit ? session.search->advanceAtLimit() : session.search->advance());
@@ -510,12 +533,13 @@ class $modify(BotPlayLayer, PlayLayer) {
         }
         bool previousResetting = session.resetting;
         if (ours) session.resetting = true;
-        if (ours && (session.active || session.restoreTestMode)) {
+        if (ours && !nativeDeath && (session.active || session.restoreTestMode)) {
             auto count = gdbot::retireAttemptCircles(this);
             if (count && session.attempt <= 3)
                 log::info("Retired {} circle effects before reset (actions, timers and delegates cleared)", count);
         }
         PlayLayer::resetLevel();
+        if (ours && session.active && nativeDeath) session.schedulerAudit.inspect("after native death reset");
         if (ours) session.resetting = previousResetting;
         if (ours && session.active) {
             m_isTestMode = true;
@@ -535,8 +559,9 @@ class $modify(BotPlayLayer, PlayLayer) {
             : std::numeric_limits<double>::quiet_NaN();
         PlayLayer::destroyPlayer(player, object);
         if (session.owner == this && session.active && !searchPaused() && !session.pendingReset && player->m_isDead) {
+            session.nativeRetry.beginDeath();
             if (session.verification.replaying()) {
-                stop("GD-Bot: solution died during verification");
+                stop("GD-Bot: solution died during verification", false);
                 return;
             }
             session.search->observeProgress(position);
@@ -630,6 +655,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void onQuit() {
         if (session.owner == this) {
+            runtimeCrash.disarm();
             if (session.active || session.restoreTestMode) gdbot::retireAttemptCircles(this);
             clearProgressNotice();
             clearHiddenView();
@@ -644,6 +670,7 @@ class $modify(BotPlayLayer, PlayLayer) {
 
     void onExit() {
         if (session.owner == this) {
+            runtimeCrash.disarm();
             if (session.active || session.restoreTestMode) gdbot::retireAttemptCircles(this);
             clearProgressNotice();
             clearHiddenView();
@@ -708,6 +735,7 @@ class $modify(BotPauseLayer, PauseLayer) {
         restoreSearchAudio();
         clearProgressNotice();
         clearHiddenView();
+        runtimeCrash.disarm();
         restartGate.cancel();
         session = Session{};
         session.owner = play;
@@ -758,6 +786,8 @@ class $modify(BotPauseLayer, PauseLayer) {
         log::info("Continuous Wave/Ship backtracking: {}", session.search->continuousBacktracking());
         log::info("Speedhack: {}; configured speed: {}; effective speed: {}; hidden lock: {}",
             session.speedControl.enabled(), speed, session.pacing.speed(), session.speedControl.locked());
+        if (!runtimeCrash.arm(&session.schedulerAudit, std::filesystem::path(Mod::get()->getSaveDir().string()) / "diagnostics"))
+            log::warn("Runtime crash diagnostic file could not be opened");
         session.active = true;
         session.pendingReset = true;
         play->m_isTestMode = true;
